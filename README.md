@@ -784,7 +784,6 @@ MIT License — free to use, modify, and distribute with attribution.
 ## 👩‍💻 Author
 
 **Neha Sahu**
-Final Year B.Tech Computer Science Engineering
 GitHub: [@nehasahu11](https://github.com/nehasahu11)
 
 ---
