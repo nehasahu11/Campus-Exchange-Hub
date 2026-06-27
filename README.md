@@ -65,6 +65,7 @@ Campus Exchange Hub is a full-stack web application built as a Final Year B.Tech
 ---
 
 ## 🛠 Tech Stack
+
 Frontend                    Backend                 Database        Cloud / External
 
 ──────────────────────────  ──────────────────────  ──────────────  ─────────────────────
@@ -82,10 +83,18 @@ Vanilla JavaScript          Multer (file uploads)
 Google Fonts                Nodemailer (email)
 
 (Inter + Poppins)           express-rate-limit
+
+
 > **No React. No Vue. No ORM. No Sequelize. No payment gateway.**
 > Plain SQL, plain JavaScript, plain HTML — maximum portability, minimum dependencies.
-campus-exchange-hub/
 
+---
+
+## 📁 Project Structure
+
+
+
+campus-exchange-hub/
 │
 
 ├── backend/
@@ -304,12 +313,6 @@ campus-exchange-hub/
 └── TESTING.md                       100+ test case checklist
 
 
----
-
-## 📁 Project Structure
-
-
----
 
 ## 📦 Prerequisites
 
