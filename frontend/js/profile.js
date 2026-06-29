@@ -1,279 +1,622 @@
+/* ═══════════════════════════════════════════════════════════
+   Campus Exchange Hub — Profile Page
+   Complete rewrite — robust and defensive
+═══════════════════════════════════════════════════════════ */
+
+let profileUser = null;
+let myListings  = [];
+
 document.addEventListener('DOMContentLoaded', () => {
-  const path = window.location.pathname;
-  if (path.includes('login.html'))            initLogin();
-  else if (path.includes('register.html'))    initRegister();
-  else if (path.includes('forgot-password'))  initForgotPassword();
-  else if (path.includes('reset-password'))   initResetPassword();
+  if (!window.location.pathname.includes('profile.html')) return;
+  API.requireAuth();
+  loadProfile();
 });
 
-/* ── LOGIN ─────────────────────────────────────────────── */
-const initLogin = () => {
-  API.requireGuest();
-  const form = document.getElementById('loginForm');
-  if (!form) return;
-
-  document.getElementById('toggleLoginPwd')?.addEventListener('click', function () {
-    const input = document.getElementById('loginPassword');
-    if (!input) return;
-    input.type = input.type === 'password' ? 'text' : 'password';
-    this.querySelector('i').className = input.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';
-  });
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email    = document.getElementById('loginEmail')?.value.trim();
-    const password = document.getElementById('loginPassword')?.value;
-    const alertEl  = document.getElementById('authAlert');
-    const btn      = document.getElementById('loginBtn');
-    const txt      = document.getElementById('loginBtnText');
-    const spn      = document.getElementById('loginSpinner');
-
-    const showErr = (msg) => { if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=msg; } };
-
-    if (!email || !password) return showErr('Please enter your email and password.');
-
-    if (btn) btn.disabled = true;
-    if (spn) spn.classList.remove('d-none');
-    if (txt) txt.textContent = 'Logging in…';
-
-    try {
-      const res = await API.post('/auth/login', { email, password });
-      API.setAuth(res.data.token, res.data.user);
-      const redirect = new URLSearchParams(window.location.search).get('redirect');
-      window.location.href = redirect ? decodeURIComponent(redirect) : '/pages/dashboard.html';
-    } catch (err) {
-      showErr(err.message || 'Login failed. Please try again.');
-      if (btn) btn.disabled = false;
-      if (spn) spn.classList.add('d-none');
-      if (txt) txt.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i>Log In';
-    }
-  });
+/* ── Helper: safe escape ─────────────────────────────────── */
+const safeEsc = (s) => {
+  if (s === null || s === undefined) return '';
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 };
 
-/* ── REGISTER ──────────────────────────────────────────── */
-const initRegister = () => {
-  API.requireGuest();
-  const form = document.getElementById('registerForm');
-  if (!form) return;
-
-  const pwdInput  = document.getElementById('regPassword');
-  const barEl     = document.getElementById('strengthBar');
-  const labelEl   = document.getElementById('strengthLabel');
-
-  if (pwdInput && barEl) {
-    pwdInput.addEventListener('input', () => {
-      const len = pwdInput.value.length;
-      let cls = '', txt = '';
-      if (len === 0)     { cls = '';       txt = ''; }
-      else if (len < 6)  { cls = 'weak';   txt = 'Too short'; }
-      else if (len < 10) { cls = 'medium'; txt = 'Good'; }
-      else               { cls = 'strong'; txt = 'Strong'; }
-      barEl.className = `strength-fill ${cls}`;
-      if (labelEl) { labelEl.textContent = txt; labelEl.style.color = cls === 'weak' ? 'var(--color-error)' : cls === 'medium' ? 'var(--color-warning)' : 'var(--color-success)'; }
+const safeFmt = (dateStr) => {
+  if (!dateStr) return '—';
+  try {
+    return new Date(dateStr).toLocaleDateString('en-IN', {
+      day: 'numeric', month: 'long', year: 'numeric',
     });
+  } catch { return '—'; }
+};
+
+/* ── Load data ───────────────────────────────────────────── */
+const loadProfile = async () => {
+  const layout = document.getElementById('profileLayout');
+  if (!layout) {
+    console.error('[Profile] #profileLayout element not found in HTML');
+    return;
   }
 
-  document.getElementById('toggleRegPwd')?.addEventListener('click', function () {
-    const inp = document.getElementById('regPassword');
-    if (!inp) return;
-    inp.type = inp.type === 'password' ? 'text' : 'password';
-    this.querySelector('i').className = inp.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';
-  });
+  // Show loading
+  layout.innerHTML = `
+    <div style="grid-column:1/-1;text-align:center;padding:4rem 1rem;">
+      <div class="spinner-border" style="color:var(--accent-500);"></div>
+      <p style="margin-top:1rem;color:var(--gray-400);font-size:var(--text-sm);">
+        Loading your profile…
+      </p>
+    </div>
+  `;
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name      = document.getElementById('regName')?.value.trim();
-    const college   = document.getElementById('regCollege')?.value.trim();
-    const studentId = document.getElementById('regStudentId')?.value.trim();
-    const phone     = document.getElementById('regPhone')?.value.trim();
-    const email     = document.getElementById('regEmail')?.value.trim();
-    const password  = document.getElementById('regPassword')?.value;
-    const confirm   = document.getElementById('regConfirm')?.value;
-    const terms     = document.getElementById('agreeTerms')?.checked;
+  try {
+    // Step 1: Load profile
+    const profileRes = await API.get('/users/profile');
+    profileUser = profileRes && profileRes.data && profileRes.data.user
+      ? profileRes.data.user
+      : null;
 
-    const alertEl = document.getElementById('authAlert');
-    const showErr = (msg) => { if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=msg; } };
-
-    if (!name || !college || !studentId || !email || !password) return showErr('Please fill in all required fields.');
-    if (password.length < 8)      return showErr('Password must be at least 8 characters.');
-    if (password !== confirm)      return showErr('Passwords do not match.');
-    if (!terms)                    return showErr('Please agree to the terms and conditions.');
-
-    const btn = document.getElementById('registerBtn');
-    const txt = document.getElementById('registerBtnText');
-    const spn = document.getElementById('registerSpinner');
-    if (btn) btn.disabled = true;
-    if (spn) spn.classList.remove('d-none');
-    if (txt) txt.textContent = 'Creating account…';
-
-    try {
-      const res = await API.post('/auth/register', { name, email, password, student_id: studentId, college, phone: phone || null });
-      API.setAuth(res.data.token, res.data.user);
-      window.location.href = '/pages/dashboard.html';
-    } catch (err) {
-      showErr(err.message || 'Registration failed. Please try again.');
-      if (btn) btn.disabled = false;
-      if (spn) spn.classList.add('d-none');
-      if (txt) txt.innerHTML = '<i class="bi bi-person-plus me-2"></i>Create Account';
-    }
-  });
-};
-
-/* ── FORGOT PASSWORD ───────────────────────────────────── */
-const initForgotPassword = () => {
-  const form = document.getElementById('forgotForm');
-  if (!form) return;
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email   = document.getElementById('forgotEmail')?.value.trim();
-    const alertEl = document.getElementById('authAlert');
-    const btn     = document.getElementById('forgotBtn');
-    const txt     = document.getElementById('forgotBtnText');
-    const spn     = document.getElementById('forgotSpinner');
-
-    const showErr = (msg) => { if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=msg; } };
-    if (!email) return showErr('Please enter your email address.');
-
-    if (btn) btn.disabled = true;
-    if (spn) spn.classList.remove('d-none');
-    if (txt) txt.textContent = 'Sending OTP…';
-
-    try {
-      const res = await API.post('/auth/forgot-password', { email });
-      sessionStorage.setItem('reset_user_id', res.data.userId);
-
-      const stepEmail = document.getElementById('stepEmail');
-      const stepOtp   = document.getElementById('stepOtp');
-      if (stepEmail) stepEmail.style.display = 'none';
-      if (stepOtp)   stepOtp.style.display   = '';
-
-      if (alertEl) { alertEl.className='auth-alert auth-alert-success show'; alertEl.textContent='OTP sent! Check your email inbox.'; }
-
-      buildOTPInputs();
-      startOTPTimer();
-    } catch (err) {
-      showErr(err.message || 'Could not send OTP. Please try again.');
-      if (btn) btn.disabled = false;
-      if (spn) spn.classList.add('d-none');
-      if (txt) txt.innerHTML = '<i class="bi bi-envelope me-2"></i>Send OTP';
-    }
-  });
-};
-
-const buildOTPInputs = () => {
-  const container = document.getElementById('otpInputs');
-  if (!container) return;
-
-  container.innerHTML = Array(6).fill(0).map((_, i) =>
-    `<input type="text" class="otp-input" maxlength="1" data-idx="${i}"
-            inputmode="numeric" autocomplete="off"/>`
-  ).join('');
-
-  const inputs = container.querySelectorAll('.otp-input');
-  inputs.forEach((inp, idx) => {
-    inp.addEventListener('input', () => {
-      inp.value = inp.value.replace(/\D/g, '');
-      if (inp.value && idx < 5) inputs[idx + 1].focus();
-      inp.classList.toggle('filled', !!inp.value);
-    });
-    inp.addEventListener('keydown', (e) => {
-      if (e.key === 'Backspace' && !inp.value && idx > 0) inputs[idx - 1].focus();
-    });
-    inp.addEventListener('paste', (e) => {
-      e.preventDefault();
-      const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
-      pasted.split('').slice(0, 6).forEach((ch, i) => {
-        if (inputs[i]) { inputs[i].value = ch; inputs[i].classList.add('filled'); }
-      });
-      if (inputs[Math.min(pasted.length, 5)]) inputs[Math.min(pasted.length, 5)].focus();
-    });
-  });
-
-  document.getElementById('verifyOtpBtn')?.addEventListener('click', async () => {
-    const otp     = Array.from(inputs).map(i => i.value).join('');
-    const alertEl = document.getElementById('authAlert');
-    if (otp.length !== 6) {
-      if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent='Please enter all 6 digits.'; }
+    if (!profileUser) {
+      showProfileError('Could not load profile data. Please refresh.');
       return;
     }
-    const userId = sessionStorage.getItem('reset_user_id');
+
+    // Step 2: Load listings (don't let this block profile)
     try {
-      await API.post('/auth/verify-otp', { userId, otp });
-      sessionStorage.setItem('reset_verified', '1');
-      window.location.href = '/pages/reset-password.html';
-    } catch (err) {
-      if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=err.message||'Invalid or expired OTP.'; }
+      const listingsRes = await API.get('/products/my');
+      myListings = (listingsRes && listingsRes.data && listingsRes.data.products)
+        ? listingsRes.data.products
+        : [];
+    } catch (e) {
+      console.warn('[Profile] Could not load listings:', e.message);
+      myListings = [];
     }
-  });
 
-  if (inputs[0]) inputs[0].focus();
+    // Step 3: Render
+    buildProfileHTML(layout);
+
+  } catch (err) {
+    console.error('[Profile] Load error:', err);
+    showProfileError(err.message || 'Failed to load profile. Please refresh the page.');
+  }
 };
 
-const startOTPTimer = () => {
-  const timerEl = document.getElementById('otpTimer');
-  if (!timerEl) return;
-  let seconds = 900;
-  const iv = setInterval(() => {
-    seconds--;
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    timerEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
-    if (seconds <= 0) { clearInterval(iv); timerEl.textContent = 'Expired'; }
-  }, 1000);
+const showProfileError = (msg) => {
+  const layout = document.getElementById('profileLayout');
+  if (!layout) return;
+  layout.innerHTML = `
+    <div style="grid-column:1/-1;">
+      <div class="empty-state">
+        <i class="bi bi-exclamation-circle empty-state-icon"></i>
+        <h5>Could not load profile</h5>
+        <p>${msg}</p>
+        <button class="btn btn-primary btn-sm" onclick="window.location.reload()">
+          <i class="bi bi-arrow-clockwise me-1"></i>Refresh Page
+        </button>
+      </div>
+    </div>
+  `;
 };
 
-/* ── RESET PASSWORD ────────────────────────────────────── */
-const initResetPassword = () => {
-  const form = document.getElementById('resetForm');
-  if (!form) return;
+/* ── Build full profile HTML ─────────────────────────────── */
+const buildProfileHTML = (layout) => {
+  try {
+    const u       = profileUser;
+    const initial = u.name ? u.name.charAt(0).toUpperCase() : 'U';
 
-  const barEl   = document.getElementById('strengthBar');
-  const labelEl = document.getElementById('strengthLabel');
-  const pwd     = document.getElementById('newPassword');
+    const avatarHTML = u.avatar_url
+      ? `<img src="${safeEsc(u.avatar_url)}" alt="${safeEsc(u.name)}"
+               class="profile-avatar"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"/>`
+      : '';
+    const avatarFallback = `
+      <div class="profile-avatar-initials" style="${u.avatar_url ? 'display:none;' : ''}">
+        ${initial}
+      </div>`;
 
-  if (pwd && barEl) {
-    pwd.addEventListener('input', () => {
-      const len = pwd.value.length;
-      let cls = '', txt = '';
-      if (len > 0 && len < 6)  { cls = 'weak';   txt = 'Too short'; }
-      else if (len < 10)        { cls = 'medium'; txt = 'Good'; }
-      else if (len >= 10)       { cls = 'strong'; txt = 'Strong'; }
-      barEl.className = `strength-fill ${cls}`;
-      if (labelEl) labelEl.textContent = txt;
-    });
+    const ratingLine = u.avg_rating
+      ? `<div style="font-size:var(--text-xs);color:var(--gray-500);margin-bottom:.5rem;">
+           ⭐ ${Number(u.avg_rating).toFixed(1)} · ${u.review_count || 0} review(s)
+         </div>`
+      : '';
+
+    const listingsHTML = buildListingsHTML();
+
+    layout.innerHTML = `
+      <!-- ── SIDEBAR ── -->
+      <div class="profile-sidebar">
+        <div class="profile-cover"></div>
+        <div class="profile-avatar-wrap">
+          ${avatarHTML}${avatarFallback}
+        </div>
+        <div class="profile-sidebar-body">
+          <div class="profile-name">${safeEsc(u.name)}</div>
+          <div class="profile-college">${safeEsc(u.college || '')}</div>
+          ${ratingLine}
+          <div class="profile-stats">
+            <div class="profile-stat">
+              <div class="profile-stat-num">${myListings.length}</div>
+              <div class="profile-stat-label">Listings</div>
+            </div>
+            <div class="profile-stat">
+              <div class="profile-stat-num">${u.completed_trades || 0}</div>
+              <div class="profile-stat-label">Trades</div>
+            </div>
+            <div class="profile-stat">
+              <div class="profile-stat-num">${u.wishlist_count || 0}</div>
+              <div class="profile-stat-label">Saved</div>
+            </div>
+            <div class="profile-stat">
+              <div class="profile-stat-num">${u.review_count || 0}</div>
+              <div class="profile-stat-label">Reviews</div>
+            </div>
+          </div>
+          <div class="profile-nav">
+            <div class="profile-nav-link active" onclick="pTab('overview')">
+              <i class="bi bi-person"></i> Overview
+            </div>
+            <div class="profile-nav-link" onclick="pTab('listings')">
+              <i class="bi bi-tags"></i> My Listings
+            </div>
+            <div class="profile-nav-link" onclick="pTab('edit')">
+              <i class="bi bi-pencil"></i> Edit Profile
+            </div>
+            <div class="profile-nav-link" onclick="pTab('security')">
+              <i class="bi bi-shield-lock"></i> Security
+            </div>
+            <div class="profile-nav-link" onclick="pTab('danger')">
+              <i class="bi bi-exclamation-triangle"></i> Danger Zone
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── MAIN CARD ── -->
+      <div class="profile-main-card">
+
+        <!-- OVERVIEW -->
+        <div id="ptab-overview" class="profile-tab-panel active">
+          <div class="profile-section-header">
+            <h5><i class="bi bi-person me-2"></i>Profile Overview</h5>
+            <button class="btn btn-accent btn-sm" onclick="pTab('edit')">
+              <i class="bi bi-pencil me-1"></i>Edit
+            </button>
+          </div>
+          <div class="profile-section-body">
+            <div class="row g-3">
+              ${infoBox('Full Name',    safeEsc(u.name    || '—'))}
+              ${infoBox('Email',        safeEsc(u.email   || '—'))}
+              ${infoBox('College',      safeEsc(u.college || 'Not set'))}
+              ${infoBox('Student ID',   safeEsc(u.student_id || 'Not set'))}
+              ${infoBox('Phone',        safeEsc(u.phone   || 'Not set'))}
+              ${infoBox('Member Since', safeFmt(u.created_at))}
+              ${u.bio ? `
+                <div class="col-12">
+                  <div style="background:var(--gray-50);padding:1rem;border-radius:var(--radius-md);
+                              border:1px solid var(--gray-200);">
+                    <div style="font-size:var(--text-xs);color:var(--gray-400);margin-bottom:.3rem;
+                                text-transform:uppercase;letter-spacing:.5px;">Bio</div>
+                    <div style="font-size:var(--text-sm);color:var(--gray-700);line-height:1.7;">
+                      ${safeEsc(u.bio)}
+                    </div>
+                  </div>
+                </div>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <!-- LISTINGS -->
+        <div id="ptab-listings" class="profile-tab-panel">
+          <div class="profile-section-header">
+            <h5><i class="bi bi-tags me-2"></i>My Listings (${myListings.length})</h5>
+            <a href="/pages/sell.html" class="btn btn-accent btn-sm">
+              <i class="bi bi-plus-lg me-1"></i>New Listing
+            </a>
+          </div>
+          <div>${listingsHTML}</div>
+        </div>
+
+        <!-- EDIT PROFILE -->
+        <div id="ptab-edit" class="profile-tab-panel">
+          <div class="profile-section-header">
+            <h5><i class="bi bi-pencil me-2"></i>Edit Profile</h5>
+          </div>
+          <div class="profile-section-body">
+            <div class="avatar-upload-area">
+              ${u.avatar_url
+                ? `<img src="${safeEsc(u.avatar_url)}" alt="Avatar" class="avatar-upload-preview"/>`
+                : `<div class="avatar-upload-preview"
+                        style="display:flex;align-items:center;justify-content:center;
+                               background:linear-gradient(135deg,var(--accent-500),var(--accent-600));
+                               font-weight:800;font-size:1.5rem;color:var(--primary-900);">
+                     ${initial}
+                   </div>`
+              }
+              <div class="avatar-upload-actions">
+                <div style="font-weight:600;font-size:var(--text-sm);margin-bottom:.5rem;">
+                  Profile Photo
+                </div>
+                <input type="file" id="avatarFileInput"
+                       accept="image/jpeg,image/png,image/webp"
+                       style="display:none;"
+                       onchange="pUploadAvatar(this)"/>
+                <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+                  <button class="btn btn-outline-primary btn-sm"
+                          onclick="document.getElementById('avatarFileInput').click()">
+                    <i class="bi bi-upload me-1"></i>Upload Photo
+                  </button>
+                  ${u.avatar_url
+                    ? `<button class="btn btn-outline-danger btn-sm" onclick="pRemoveAvatar()">
+                         <i class="bi bi-trash me-1"></i>Remove
+                       </button>`
+                    : ''}
+                </div>
+                <p style="font-size:var(--text-xs);color:var(--gray-400);
+                          margin-top:.35rem;margin-bottom:0;">
+                  JPG, PNG or WebP · Max 5 MB
+                </p>
+              </div>
+            </div>
+
+            <div id="editAlert" class="profile-form-alert"></div>
+
+            <div class="row g-3">
+              <div class="col-sm-6">
+                <label class="form-label">Full Name *</label>
+                <input type="text" class="form-control" id="pEditName"
+                       value="${safeEsc(u.name)}" maxlength="100"/>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label">Phone</label>
+                <input type="tel" class="form-control" id="pEditPhone"
+                       value="${safeEsc(u.phone || '')}"
+                       placeholder="10-digit number" maxlength="15"/>
+              </div>
+              <div class="col-12">
+                <label class="form-label">College / University *</label>
+                <input type="text" class="form-control" id="pEditCollege"
+                       value="${safeEsc(u.college || '')}" maxlength="200"/>
+              </div>
+              <div class="col-12">
+                <label class="form-label">Bio <span style="color:var(--gray-400);font-weight:400;">(optional)</span></label>
+                <textarea class="form-control" id="pEditBio"
+                          rows="3" maxlength="500"
+                          placeholder="Tell other students about yourself…">${safeEsc(u.bio || '')}</textarea>
+              </div>
+              <div class="col-12">
+                <button class="btn btn-primary" id="pSaveBtn" onclick="pSaveProfile()">
+                  <span id="pSaveTxt"><i class="bi bi-check-lg me-1"></i>Save Changes</span>
+                  <span id="pSaveSpn" class="spinner-border spinner-border-sm ms-1 d-none"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SECURITY -->
+        <div id="ptab-security" class="profile-tab-panel">
+          <div class="profile-section-header">
+            <h5><i class="bi bi-shield-lock me-2"></i>Change Password</h5>
+          </div>
+          <div class="profile-section-body">
+            <div id="secAlert" class="profile-form-alert"></div>
+            <div class="row g-3">
+              <div class="col-12">
+                <label class="form-label">Current Password *</label>
+                <input type="password" class="form-control" id="pCurPwd"
+                       placeholder="Enter your current password"/>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label">New Password *</label>
+                <input type="password" class="form-control" id="pNewPwd"
+                       placeholder="Minimum 8 characters"/>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label">Confirm New Password *</label>
+                <input type="password" class="form-control" id="pConPwd"
+                       placeholder="Repeat new password"/>
+              </div>
+              <div class="col-12">
+                <button class="btn btn-primary" id="pPwdBtn" onclick="pChangePassword()">
+                  <span id="pPwdTxt"><i class="bi bi-lock me-1"></i>Update Password</span>
+                  <span id="pPwdSpn" class="spinner-border spinner-border-sm ms-1 d-none"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DANGER ZONE -->
+        <div id="ptab-danger" class="profile-tab-panel">
+          <div class="profile-section-header">
+            <h5 style="color:var(--color-error);">
+              <i class="bi bi-exclamation-triangle me-2"></i>Danger Zone
+            </h5>
+          </div>
+          <div class="profile-section-body">
+            <div style="background:var(--color-error-light);border:1px solid var(--color-error);
+                        border-radius:var(--radius-lg);padding:1.5rem;">
+              <h6 style="color:var(--color-error-dark);margin-bottom:.5rem;">Delete Account</h6>
+              <p style="font-size:var(--text-sm);color:var(--gray-600);margin-bottom:1rem;line-height:1.7;">
+                Permanently deletes your account, all listings, messages and reservations.
+                This cannot be undone.
+              </p>
+              <button class="btn btn-danger btn-sm" onclick="pDeleteAccount()">
+                <i class="bi bi-trash me-1"></i>Delete My Account
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /profile-main-card -->
+    `;
+
+  } catch (renderError) {
+    console.error('[Profile] Render error:', renderError);
+    showProfileError('Error rendering profile: ' + renderError.message);
+  }
+};
+
+/* ── Info box helper ─────────────────────────────────────── */
+const infoBox = (label, value) => `
+  <div class="col-sm-6">
+    <div style="background:var(--gray-50);padding:1rem;border-radius:var(--radius-md);
+                border:1px solid var(--gray-200);">
+      <div style="font-size:var(--text-xs);color:var(--gray-400);margin-bottom:.3rem;
+                  text-transform:uppercase;letter-spacing:.5px;">${label}</div>
+      <div style="font-weight:600;font-size:var(--text-sm);color:var(--gray-800);">
+        ${value || '—'}
+      </div>
+    </div>
+  </div>
+`;
+
+/* ── Listings HTML ───────────────────────────────────────── */
+const buildListingsHTML = () => {
+  if (!myListings || myListings.length === 0) {
+    return `
+      <div class="empty-state" style="padding:3rem 1rem;">
+        <i class="bi bi-tags empty-state-icon"></i>
+        <h5>No listings yet</h5>
+        <p>Post your first item and start trading with your campus community.</p>
+        <a href="/pages/sell.html" class="btn btn-accent btn-sm">
+          <i class="bi bi-plus-lg me-1"></i>Post Listing
+        </a>
+      </div>
+    `;
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const newPassword     = document.getElementById('newPassword')?.value;
-    const confirmPassword = document.getElementById('confirmPassword')?.value;
-    const userId          = sessionStorage.getItem('reset_user_id');
-    const alertEl         = document.getElementById('authAlert');
+  const tLabel = { sell:'Sale', rent:'Rent', exchange:'Exchange', donate:'Free' };
+  const tClass = {
+    sell: 'badge-sell', rent: 'badge-rent',
+    exchange: 'badge-exchange', donate: 'badge-donate',
+  };
 
-    const showErr = (msg) => { if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=msg; } };
+  return myListings.map((p) => {
+    const thumb  = p.primary_image || '/assets/images/placeholder.svg';
+    const badge  = tClass[p.listing_type]  || '';
+    const lbl    = tLabel[p.listing_type]  || p.listing_type;
+    const price  = (p.listing_type !== 'donate' && p.listing_type !== 'exchange')
+      ? `<span style="font-weight:600;color:var(--primary-900);">
+           ₹${Number(p.price || 0).toLocaleString('en-IN')}
+         </span>`
+      : '';
+    const avail  = p.is_available ? 'badge-completed' : 'badge-cancelled';
+    const avTxt  = p.is_available ? 'Active' : 'Off';
+    const safeTitle = safeEsc(p.title || 'Untitled');
 
-    if (!userId)                         return showErr('Session expired. Please start the process again.');
-    if (!newPassword || newPassword.length < 8) return showErr('Password must be at least 8 characters.');
-    if (newPassword !== confirmPassword)  return showErr('Passwords do not match.');
+    return `
+      <div style="display:flex;align-items:center;gap:.75rem;padding:.85rem 1.5rem;
+                  border-bottom:1px solid var(--gray-100);"
+           onmouseenter="this.style.background='var(--gray-50)'"
+           onmouseleave="this.style.background=''">
+        <img src="${safeEsc(thumb)}" alt="${safeTitle}"
+             style="width:46px;height:38px;border-radius:var(--radius-sm);
+                    object-fit:cover;flex-shrink:0;"
+             onerror="this.src='/assets/images/placeholder.svg'"/>
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:600;font-size:var(--text-sm);color:var(--gray-800);
+                      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            ${safeTitle}
+          </div>
+          <div style="font-size:var(--text-xs);color:var(--gray-500);margin-top:2px;
+                      display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+            <span class="badge ${badge}" style="font-size:.6rem;">${lbl}</span>
+            ${price}
+            <span style="color:var(--gray-400);">· ${p.views || 0} views</span>
+          </div>
+        </div>
+        <span class="badge ${avail}" style="font-size:.6rem;flex-shrink:0;">
+          ${avTxt}
+        </span>
+        <div style="display:flex;gap:.35rem;flex-shrink:0;">
+          <a href="/pages/product-detail.html?id=${p.id}"
+             class="btn btn-sm btn-outline-primary" title="View">
+            <i class="bi bi-eye"></i>
+          </a>
+          <a href="/pages/edit-product.html?id=${p.id}"
+             class="btn btn-sm btn-outline-primary" title="Edit">
+            <i class="bi bi-pencil"></i>
+          </a>
+          <button class="btn btn-sm btn-outline-danger" title="Delete"
+                  onclick="pDeleteListing(${p.id})">
+            <i class="bi bi-trash"></i>
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+};
 
-    const btn = document.getElementById('resetBtn');
-    const txt = document.getElementById('resetBtnText');
-    const spn = document.getElementById('resetSpinner');
-    if (btn) btn.disabled = true;
-    if (spn) spn.classList.remove('d-none');
-
-    try {
-      await API.post('/auth/reset-password', { userId, newPassword });
-      sessionStorage.removeItem('reset_user_id');
-      sessionStorage.removeItem('reset_verified');
-      if (alertEl) { alertEl.className='auth-alert auth-alert-success show'; alertEl.textContent='Password updated! Redirecting to login…'; }
-      setTimeout(() => window.location.href = '/pages/login.html', 1500);
-    } catch (err) {
-      showErr(err.message || 'Could not reset password.');
-      if (btn) btn.disabled = false;
-      if (spn) spn.classList.add('d-none');
-      if (txt) txt.innerHTML = '<i class="bi bi-lock me-2"></i>Update Password';
-    }
+/* ── Tab switching ───────────────────────────────────────── */
+window.pTab = (tab) => {
+  const tabs = ['overview', 'listings', 'edit', 'security', 'danger'];
+  document.querySelectorAll('.profile-nav-link').forEach((el, i) => {
+    el.classList.toggle('active', tabs[i] === tab);
   });
+  tabs.forEach(t => {
+    const el = document.getElementById(`ptab-${t}`);
+    if (el) el.classList.toggle('active', t === tab);
+  });
+};
+
+/* ── Avatar upload ───────────────────────────────────────── */
+window.pUploadAvatar = async (input) => {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    showToast('error', 'Too large', 'Max file size is 5 MB.');
+    return;
+  }
+  const fd = new FormData();
+  fd.append('avatar', file);
+  try {
+    showToast('info', 'Uploading…', 'Please wait.');
+    await API.post('/users/avatar', fd);
+    showToast('success', 'Updated!', 'Profile photo changed.');
+    setTimeout(() => window.location.reload(), 800);
+  } catch (err) {
+    showToast('error', 'Upload failed', err.message || 'Could not upload photo.');
+  }
+  input.value = '';
+};
+
+window.pRemoveAvatar = async () => {
+  if (!confirm('Remove your profile photo?')) return;
+  try {
+    await API.del('/users/avatar');
+    showToast('success', 'Removed', 'Profile photo removed.');
+    setTimeout(() => window.location.reload(), 800);
+  } catch (err) {
+    showToast('error', 'Error', err.message);
+  }
+};
+
+/* ── Save profile ────────────────────────────────────────── */
+window.pSaveProfile = async () => {
+  const name    = (document.getElementById('pEditName')?.value   || '').trim();
+  const phone   = (document.getElementById('pEditPhone')?.value  || '').trim();
+  const college = (document.getElementById('pEditCollege')?.value || '').trim();
+  const bio     = (document.getElementById('pEditBio')?.value    || '').trim();
+
+  const alertEl  = document.getElementById('editAlert');
+  const setAlert = (type, msg) => {
+    if (!alertEl) return;
+    alertEl.className   = `profile-form-alert show ${type}`;
+    alertEl.textContent = msg;
+  };
+
+  if (!name)    return setAlert('error', 'Full name is required.');
+  if (!college) return setAlert('error', 'College name is required.');
+
+  const btn = document.getElementById('pSaveBtn');
+  const txt = document.getElementById('pSaveTxt');
+  const spn = document.getElementById('pSaveSpn');
+  if (btn) btn.disabled = true;
+  if (spn) spn.classList.remove('d-none');
+
+  try {
+    await API.put('/users/profile', { name, phone, college, bio });
+    setAlert('success', 'Profile saved successfully!');
+    showToast('success', 'Saved!', 'Your profile has been updated.');
+    setTimeout(() => window.location.reload(), 1000);
+  } catch (err) {
+    setAlert('error', err.message || 'Could not save profile.');
+    if (btn) btn.disabled = false;
+    if (spn) spn.classList.add('d-none');
+    if (txt) txt.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save Changes';
+  }
+};
+
+/* ── Change password ─────────────────────────────────────── */
+window.pChangePassword = async () => {
+  const curPwd = document.getElementById('pCurPwd')?.value || '';
+  const newPwd = document.getElementById('pNewPwd')?.value || '';
+  const conPwd = document.getElementById('pConPwd')?.value || '';
+
+  const alertEl  = document.getElementById('secAlert');
+  const setAlert = (type, msg) => {
+    if (!alertEl) return;
+    alertEl.className   = `profile-form-alert show ${type}`;
+    alertEl.textContent = msg;
+  };
+
+  if (!curPwd)             return setAlert('error', 'Current password is required.');
+  if (newPwd.length < 8)   return setAlert('error', 'New password must be at least 8 characters.');
+  if (newPwd !== conPwd)   return setAlert('error', 'Passwords do not match.');
+
+  const btn = document.getElementById('pPwdBtn');
+  const txt = document.getElementById('pPwdTxt');
+  const spn = document.getElementById('pPwdSpn');
+  if (btn) btn.disabled = true;
+  if (spn) spn.classList.remove('d-none');
+
+  try {
+    await API.post('/auth/change-password', {
+      currentPassword: curPwd,
+      newPassword:     newPwd,
+    });
+    setAlert('success', 'Password updated successfully!');
+    showToast('success', 'Done!', 'Password has been changed.');
+    document.getElementById('pCurPwd').value = '';
+    document.getElementById('pNewPwd').value = '';
+    document.getElementById('pConPwd').value = '';
+  } catch (err) {
+    setAlert('error', err.message || 'Could not update password.');
+    if (btn) btn.disabled = false;
+    if (spn) spn.classList.add('d-none');
+    if (txt) txt.innerHTML = '<i class="bi bi-lock me-1"></i>Update Password';
+  }
+};
+
+/* ── Delete listing ──────────────────────────────────────── */
+window.pDeleteListing = async (id) => {
+  const listing = myListings.find(p => p.id === id);
+  const title   = listing ? listing.title : 'this listing';
+  if (!confirm(`Delete "${title}"? This cannot be undone.`)) return;
+  try {
+    await API.del(`/products/${id}`);
+    myListings = myListings.filter(p => p.id !== id);
+    showToast('success', 'Deleted', 'Listing removed.');
+    // Rebuild just the listings section
+    const listingBody = document.getElementById('ptab-listings');
+    if (listingBody) {
+      listingBody.innerHTML = `
+        <div class="profile-section-header">
+          <h5><i class="bi bi-tags me-2"></i>My Listings (${myListings.length})</h5>
+          <a href="/pages/sell.html" class="btn btn-accent btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>New Listing
+          </a>
+        </div>
+        <div>${buildListingsHTML()}</div>
+      `;
+    }
+  } catch (err) {
+    showToast('error', 'Error', err.message);
+  }
+};
+
+/* ── Delete account ──────────────────────────────────────── */
+window.pDeleteAccount = () => {
+  const pwd = prompt('Enter your password to permanently delete your account:');
+  if (!pwd) return;
+  API.post('/auth/change-password', { currentPassword: pwd, newPassword: pwd })
+    .catch(() => {})
+    .finally(async () => {
+      try {
+        await fetch('/api/users/account', {
+          method: 'DELETE',
+          headers: {
+            'Content-Type':  'application/json',
+            'Authorization': `Bearer ${API.getToken()}`,
+          },
+          body: JSON.stringify({ password: pwd }),
+        });
+        API.clearAuth();
+        showToast('info', 'Deleted', 'Your account has been removed.');
+        setTimeout(() => window.location.href = '/', 1000);
+      } catch (err) {
+        showToast('error', 'Error', err.message || 'Could not delete account.');
+      }
+    });
 };
