@@ -1,128 +1,105 @@
-/* ═══════════════════════════════════════════════════════════
-   Campus Exchange Hub — Products Module
-   Handles: Browse grid, Sell form, Edit form
-   Pages: products.html, sell.html, edit-product.html
-═══════════════════════════════════════════════════════════ */
+let categories     = [];
+let selectedImages = [];
+let editProductId  = null;
+let currentPage    = 1;
+let activeType     = '';
 
-/* ── Module State ────────────────────────────────────────── */
-let allCategories    = [];
-let currentPage      = 1;
-let currentFilters   = {};
-let currentSort      = 'newest';
-let currentType      = '';
-let isEditMode       = false;
-let editProductId    = null;
-let selectedFiles    = [];
-let existingImages   = [];
+const $s = (id) => document.getElementById(id);
 
-/* ── Helpers ─────────────────────────────────────────────── */
-const $ = (id) => document.getElementById(id);
-const params = new URLSearchParams(window.location.search);
+document.addEventListener('DOMContentLoaded', () => {
+  const path = window.location.pathname;
+  if (path.includes('sell.html'))           { initSell();   return; }
+  if (path.includes('edit-product.html'))   { initEdit();   return; }
+  if (path.includes('products.html'))       { initBrowse(); return; }
+});
 
-/* ═══════════════════════════════════════════════════════════
-   BROWSE PAGE — products.html
-═══════════════════════════════════════════════════════════ */
+/* ═══ BROWSE ═══════════════════════════════════════════════ */
 const initBrowse = async () => {
-  // Read URL params for pre-selected filters
-  currentType = params.get('type') || '';
-  const categorySlug = params.get('category') || '';
+  const params = new URLSearchParams(window.location.search);
+  activeType   = params.get('type') || '';
 
-  await loadCategories();
-  renderCategoryFilters(categorySlug);
-  setActiveTypeTab(currentType);
-  await loadProducts();
-
-  // Type tab switching
-  document.querySelectorAll('.listing-type-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      currentType = tab.dataset.type;
+  document.querySelectorAll('.listing-type-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.type === activeType);
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.listing-type-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeType  = btn.dataset.type;
       currentPage = 1;
-      setActiveTypeTab(currentType);
       loadProducts();
     });
   });
 
-  // Sort change
-  $('sortSelect')?.addEventListener('change', (e) => {
-    currentSort = e.target.value;
-    currentPage = 1;
+  await loadCategoriesForFilter();
+  await loadProducts();
+
+  $s('sortSelect')?.addEventListener('change', () => { currentPage = 1; loadProducts(); });
+  $s('applyFilters')?.addEventListener('click', () => { currentPage = 1; loadProducts(); });
+  $s('clearFilters')?.addEventListener('click', () => {
+    document.querySelectorAll('#categoryFilters input[type=checkbox],.filter-check input[type=checkbox]').forEach(cb => cb.checked = false);
+    const min = $s('priceMin'); const max = $s('priceMax');
+    if (min) min.value = ''; if (max) max.value = '';
+    activeType = ''; currentPage = 1;
+    document.querySelectorAll('.listing-type-tab').forEach(b => b.classList.toggle('active', b.dataset.type === ''));
     loadProducts();
   });
-
-  // Apply filters button
-  $('applyFilters')?.addEventListener('click', () => {
-    currentPage = 1;
-    loadProducts();
-  });
-
-  // Clear filters
-  $('clearFilters')?.addEventListener('click', clearAllFilters);
 };
 
-const loadCategories = async () => {
+const loadCategoriesForFilter = async () => {
   try {
-    const data = await API.get('/products/categories');
-    allCategories = data?.data?.categories || [];
-  } catch { allCategories = []; }
-};
-
-const renderCategoryFilters = (preselectedSlug = '') => {
-  const container = $('categoryFilters');
-  if (!container) return;
-
-  container.innerHTML = allCategories.map(c => `
-    <div class="filter-check">
-      <div class="form-check">
-        <input class="form-check-input" type="radio" name="categoryFilter"
-               value="${c.id}" id="cat_${c.id}"
-               ${preselectedSlug && preselectedSlug === c.slug ? 'checked' : ''}/>
-        <label class="form-check-label" for="cat_${c.id}">${c.name}</label>
+    const res  = await API.get('/products/categories');
+    categories = res?.data?.categories || [];
+    const cont = $s('categoryFilters');
+    if (!cont) return;
+    cont.innerHTML = categories.map(c => `
+      <div class="filter-check">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" value="${c.id}" id="cat_${c.id}"/>
+          <label class="form-check-label" for="cat_${c.id}">${c.name}</label>
+        </div>
       </div>
-    </div>
-  `).join('');
-};
-
-const setActiveTypeTab = (type) => {
-  document.querySelectorAll('.listing-type-tab').forEach(tab => {
-    tab.classList.toggle('active', tab.dataset.type === type);
-  });
-};
-
-const buildFilters = () => {
-  const checkedCat  = document.querySelector('input[name="categoryFilter"]:checked');
-  const checkedConds = Array.from(document.querySelectorAll('.filter-check input[type="checkbox"]:checked'))
-                            .map(el => el.value);
-
-  return {
-    type:      currentType  || undefined,
-    category:  checkedCat?.value || undefined,
-    condition: checkedConds.length ? checkedConds.join(',') : undefined,
-    min_price: $('priceMin')?.value  || undefined,
-    max_price: $('priceMax')?.value  || undefined,
-    sort:      currentSort,
-    page:      currentPage,
-    limit:     12,
-  };
+    `).join('');
+  } catch {}
 };
 
 const loadProducts = async () => {
-  const grid = $('productsGrid');
+  const grid    = $s('productsGrid');
+  const countEl = $s('resultsCount');
   if (!grid) return;
 
-  window.renderSkeletonGrid(grid, 8);
-  $('resultsCount') && ($('resultsCount').textContent = '...');
-
-  const filters = buildFilters();
-  const qs = new URLSearchParams(
-    Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined))
-  ).toString();
+  grid.innerHTML = Array(8).fill(0).map(() => `
+    <div class="col">
+      <div class="skeleton-card">
+        <div class="skeleton skeleton-img"></div>
+        <div style="padding:.9rem 1rem;">
+          <div class="skeleton skeleton-line short"></div>
+          <div class="skeleton skeleton-line medium" style="margin-top:6px;"></div>
+          <div class="skeleton skeleton-line full" style="margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+  `).join('');
 
   try {
-    const data = await API.get(`/products?${qs}`);
-    const { products, pagination } = data.data;
+    const qs = new URLSearchParams();
+    qs.set('page', currentPage);
+    qs.set('limit', 12);
+    if (activeType) qs.set('listing_type', activeType);
+    const sort = $s('sortSelect')?.value;
+    if (sort && sort !== 'newest') qs.set('sort', sort);
 
-    $('resultsCount') && ($('resultsCount').innerHTML =
-      `<strong>${pagination.totalCount}</strong> listings`);
+    const checkedCats = Array.from(document.querySelectorAll('#categoryFilters input:checked')).map(cb => cb.value);
+    if (checkedCats.length === 1) qs.set('category_id', checkedCats[0]);
+
+    const priceMin = $s('priceMin')?.value;
+    const priceMax = $s('priceMax')?.value;
+    if (priceMin) qs.set('price_min', priceMin);
+    if (priceMax) qs.set('price_max', priceMax);
+
+    const res      = await API.get(`/products?${qs.toString()}`);
+    const products = res?.data?.products || [];
+    const total    = res?.data?.pagination?.totalCount || 0;
+
+    if (countEl) countEl.textContent = total;
 
     if (products.length === 0) {
       grid.innerHTML = `
@@ -131,532 +108,349 @@ const loadProducts = async () => {
             <i class="bi bi-search empty-state-icon"></i>
             <h5>No listings found</h5>
             <p>Try adjusting your filters or check back later.</p>
-            <button class="btn btn-outline-primary btn-sm" onclick="clearAllFilters()">Clear Filters</button>
           </div>
         </div>
       `;
-      renderPagination(pagination);
-      return;
+    } else {
+      grid.innerHTML = products.map(p => `<div class="col">${window.productCardHTML(p)}</div>`).join('');
     }
-
-    grid.innerHTML = products
-      .map(p => `<div class="col">${window.productCardHTML(p)}</div>`)
-      .join('');
-
-    renderPagination(pagination);
+    renderBrowsePagination(res?.data?.pagination);
   } catch (err) {
     grid.innerHTML = `
-      <div class="col-12 text-center py-5">
-        <p style="color:var(--gray-400);">Could not load listings. ${err.message}</p>
-        <button class="btn btn-sm btn-outline-primary mt-2" onclick="loadProducts()">Retry</button>
+      <div class="col-12">
+        <div class="empty-state">
+          <i class="bi bi-exclamation-circle empty-state-icon"></i>
+          <h5>Could not load listings</h5>
+          <p>${err.message}</p>
+          <button class="btn btn-primary btn-sm" onclick="loadProducts()">
+            <i class="bi bi-arrow-clockwise me-1"></i>Retry
+          </button>
+        </div>
       </div>
     `;
   }
 };
 
-const renderPagination = (pagination) => {
-  const container = $('pagination');
-  if (!container) return;
-
-  const { currentPage: cp, totalPages } = pagination;
-  if (totalPages <= 1) { container.innerHTML = ''; return; }
-
-  let html = '';
-
-  html += `<button class="page-btn" onclick="goToPage(${cp - 1})" ${cp === 1 ? 'disabled' : ''}>
-    <i class="bi bi-chevron-left"></i>
-  </button>`;
-
-  const range = [];
-  for (let i = Math.max(1, cp - 2); i <= Math.min(totalPages, cp + 2); i++) {
-    range.push(i);
+const renderBrowsePagination = (pg) => {
+  const el = $s('pagination');
+  if (!el) return;
+  if (!pg || pg.totalPages <= 1) { el.innerHTML = ''; return; }
+  const { currentPage: cp, totalPages: tp } = pg;
+  let html = `<button class="page-btn" ${cp===1?'disabled':''} onclick="browsePage(${cp-1})"><i class="bi bi-chevron-left"></i></button>`;
+  for (let i = 1; i <= tp; i++) {
+    if (i === 1 || i === tp || (i >= cp - 1 && i <= cp + 1)) {
+      html += `<button class="page-btn ${i===cp?'active':''}" onclick="browsePage(${i})">${i}</button>`;
+    } else if (i === cp - 2 || i === cp + 2) {
+      html += `<button class="page-btn" disabled>…</button>`;
+    }
   }
-  if (range[0] > 1) {
-    html += `<button class="page-btn" onclick="goToPage(1)">1</button>`;
-    if (range[0] > 2) html += `<button class="page-btn" disabled>…</button>`;
-  }
-  range.forEach(p => {
-    html += `<button class="page-btn ${p === cp ? 'active' : ''}" onclick="goToPage(${p})">${p}</button>`;
-  });
-  if (range[range.length - 1] < totalPages) {
-    if (range[range.length - 1] < totalPages - 1) html += `<button class="page-btn" disabled>…</button>`;
-    html += `<button class="page-btn" onclick="goToPage(${totalPages})">${totalPages}</button>`;
-  }
-
-  html += `<button class="page-btn" onclick="goToPage(${cp + 1})" ${cp === totalPages ? 'disabled' : ''}>
-    <i class="bi bi-chevron-right"></i>
-  </button>`;
-
-  container.innerHTML = html;
+  html += `<button class="page-btn" ${cp===tp?'disabled':''} onclick="browsePage(${cp+1})"><i class="bi bi-chevron-right"></i></button>`;
+  el.innerHTML = html;
 };
 
-window.goToPage = (page) => {
-  currentPage = page;
-  loadProducts();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-};
+window.browsePage = (p) => { currentPage = p; loadProducts(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
-window.clearAllFilters = () => {
-  currentType = '';
-  currentPage = 1;
-  currentSort = 'newest';
-  document.querySelectorAll('#categoryFilters input').forEach(i => i.checked = false);
-  document.querySelectorAll('.filter-check input[type="checkbox"]').forEach(i => i.checked = false);
-  const priceMin = $('priceMin'); if (priceMin) priceMin.value = '';
-  const priceMax = $('priceMax'); if (priceMax) priceMax.value = '';
-  const sortSel  = $('sortSelect'); if (sortSel) sortSel.value = 'newest';
-  setActiveTypeTab('');
-  loadProducts();
-};
-
-/* ═══════════════════════════════════════════════════════════
-   SELL FORM — sell.html / edit-product.html
-═══════════════════════════════════════════════════════════ */
-const initSellForm = async () => {
+/* ═══ SELL ══════════════════════════════════════════════════ */
+const initSell = async () => {
   API.requireAuth();
+  selectedImages = []; editProductId = null;
+  try { const res = await API.get('/products/categories'); categories = res?.data?.categories || []; } catch { categories = []; }
+  renderSellOrEditForm(null, 'sellFormBody');
+};
 
-  await loadCategories();
+/* ═══ EDIT ══════════════════════════════════════════════════ */
+const initEdit = async () => {
+  API.requireAuth();
+  selectedImages = [];
+  const productId = parseInt(new URLSearchParams(window.location.search).get('id'));
+  if (!productId || isNaN(productId)) { window.location.href = '/pages/profile.html'; return; }
+  editProductId = productId;
 
-  isEditMode    = window.location.pathname.includes('edit-product');
-  editProductId = isEditMode ? parseInt(params.get('id')) : null;
+  const cont = $s('editFormBody');
+  if (cont) cont.innerHTML = `
+    <div class="text-center py-5">
+      <div class="spinner-border" style="color:var(--accent-500);"></div>
+      <p style="margin-top:1rem;color:var(--gray-400);font-size:var(--text-sm);">Loading listing...</p>
+    </div>
+  `;
 
-  const containerId = isEditMode ? 'editFormBody' : 'sellFormBody';
-  const container   = $(containerId);
-  if (!container) return;
-
-  renderSellForm(container);
-
-  if (isEditMode && editProductId) {
-    await prefillEditForm(editProductId);
+  try {
+    const [catRes, prodRes] = await Promise.all([
+      API.get('/products/categories'),
+      API.get(`/products/${productId}`),
+    ]);
+    categories    = catRes?.data?.categories || [];
+    const product = prodRes?.data?.product;
+    if (!product) throw new Error('Product not found.');
+    renderSellOrEditForm(product, 'editFormBody');
+  } catch (err) {
+    const cont = $s('editFormBody');
+    if (cont) cont.innerHTML = `
+      <div class="empty-state">
+        <i class="bi bi-exclamation-circle empty-state-icon"></i>
+        <h5>Could not load listing</h5>
+        <p>${err.message}</p>
+        <a href="/pages/profile.html" class="btn btn-primary btn-sm">Go back</a>
+      </div>
+    `;
   }
 };
 
-const renderSellForm = (container) => {
-  const categoryOptions = allCategories.map(c =>
-    `<option value="${c.id}">${c.name}</option>`
-  ).join('');
+/* ═══ FORM RENDERER ═════════════════════════════════════════ */
+const typeIconMap  = { sell:'bi-tag-fill', rent:'bi-clock-fill', exchange:'bi-arrow-left-right', donate:'bi-gift-fill' };
+const typeLabelMap = { sell:'Sell', rent:'Rent', exchange:'Exchange', donate:'Donate' };
+const escF = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+const renderSellOrEditForm = (product, containerId) => {
+  const container = $s(containerId);
+  if (!container) return;
+  const p      = product || {};
+  const isEdit = !!product;
+  const currentType  = p.listing_type || 'sell';
+  const hidePriceStyle = (currentType === 'donate' || currentType === 'exchange') ? 'display:none;' : '';
 
   container.innerHTML = `
-    <div class="sell-form-body" id="sellFormInner">
+    <div id="sellAlert" style="display:none;padding:.85rem 1rem;border-radius:var(--radius-md);
+         margin-bottom:1.25rem;font-size:var(--text-sm);border-left:4px solid transparent;"></div>
 
-      <div id="sellFormAlert" style="display:none;margin-bottom:1rem;padding:.85rem 1.1rem;border-radius:var(--radius-md);font-size:var(--text-sm);"></div>
+    <div class="sell-form-section">
+      <div class="sell-form-section-title">Listing Type</div>
+      <div class="listing-type-selector">
+        ${['sell','rent','exchange','donate'].map(type => `
+          <label class="listing-type-option">
+            <input type="radio" name="listing_type" value="${type}"
+                   ${currentType===type?'checked':''}
+                   onchange="onTypeChange('${type}')"/>
+            <div class="listing-type-option-label">
+              <i class="bi ${typeIconMap[type]}"></i>
+              <span>${typeLabelMap[type]}</span>
+            </div>
+          </label>
+        `).join('')}
+      </div>
+    </div>
 
-      <form id="sellForm" novalidate>
+    <div class="sell-form-section">
+      <div class="sell-form-section-title">Item Details</div>
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label">Title *</label>
+          <input type="text" class="form-control" id="fTitle"
+                 value="${escF(p.title)}"
+                 placeholder="e.g. Engineering Mathematics Book, HP Laptop 15s"
+                 maxlength="150"/>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Description *</label>
+          <textarea class="form-control" id="fDescription" rows="4"
+                    placeholder="Describe the item — condition details, what's included..."
+                    maxlength="2000">${escF(p.description)}</textarea>
+          <div style="font-size:var(--text-xs);color:var(--gray-400);margin-top:.2rem;text-align:right;">
+            <span id="descCount">${(p.description||'').length}</span>/2000
+          </div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label">Category *</label>
+          <select class="form-select" id="fCategory">
+            <option value="">— Select Category —</option>
+            ${categories.map(c => `<option value="${c.id}" ${p.category_id===c.id?'selected':''}>${c.name}</option>`).join('')}
+          </select>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label">Condition *</label>
+          <select class="form-select" id="fCondition">
+            <option value="">— Select Condition —</option>
+            ${[['new','New'],['like_new','Like New'],['good','Good'],['fair','Fair'],['poor','Poor']].map(([v,l]) =>
+              `<option value="${v}" ${p.condition_type===v?'selected':''}>${l}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="col-sm-6" id="priceRow" style="${hidePriceStyle}">
+          <label class="form-label">Price (₹) *</label>
+          <div style="position:relative;">
+            <span style="position:absolute;left:.9rem;top:50%;transform:translateY(-50%);color:var(--gray-500);font-weight:600;pointer-events:none;">₹</span>
+            <input type="number" class="form-control" id="fPrice"
+                   value="${p.price || ''}" placeholder="0" min="0" style="padding-left:2rem;"/>
+          </div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label">Pickup Location *</label>
+          <input type="text" class="form-control" id="fLocation"
+                 value="${escF(p.location)}"
+                 placeholder="e.g. DTU Library Gate, Hostel Block A" maxlength="200"/>
+        </div>
+      </div>
+    </div>
 
-        <!-- Section: Listing Type -->
-        <div class="sell-form-section">
-          <div class="sell-form-section-title">Listing Type</div>
-          <div class="listing-type-selector" id="listingTypeSelector">
-            ${[
-              { value: 'sell',     label: 'Sell',     icon: 'bi-tag-fill',          color: '#2563eb' },
-              { value: 'rent',     label: 'Rent',     icon: 'bi-clock-fill',         color: '#16a34a' },
-              { value: 'exchange', label: 'Exchange', icon: 'bi-arrow-left-right',   color: '#9333ea' },
-              { value: 'donate',   label: 'Donate',   icon: 'bi-gift-fill',          color: '#e11d48' },
-            ].map(t => `
-              <div class="listing-type-option">
-                <input type="radio" name="listing_type" id="lt_${t.value}" value="${t.value}"
-                       ${t.value === 'sell' ? 'checked' : ''}/>
-                <label class="listing-type-option-label" for="lt_${t.value}">
-                  <i class="bi ${t.icon}" style="color:${t.color};"></i>
-                  <span>${t.label}</span>
-                </label>
+    <div class="sell-form-section">
+      <div class="sell-form-section-title">Photos ${isEdit ? '' : '(at least 1, up to 5)'}</div>
+      ${isEdit && p.images && p.images.length > 0 ? `
+        <div style="margin-bottom:1rem;">
+          <div style="font-size:var(--text-xs);font-weight:700;color:var(--gray-500);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.5rem;">Current Photos</div>
+          <div class="upload-preview-grid" id="existingImages">
+            ${p.images.map(img => `
+              <div class="upload-preview-item" id="ei_${img.id}">
+                <img src="${img.image_url}" alt="Photo"/>
+                ${img.is_primary ? '<div class="upload-primary-badge">Cover</div>' : ''}
+                <button class="upload-remove-btn" onclick="removeExistingImage(${img.id})">
+                  <i class="bi bi-x"></i>
+                </button>
               </div>
             `).join('')}
           </div>
         </div>
-
-        <!-- Section: Basic Info -->
-        <div class="sell-form-section">
-          <div class="sell-form-section-title">Item Details</div>
-          <div class="row g-3">
-            <div class="col-12">
-              <label class="form-label">Title <span style="color:var(--color-error);">*</span></label>
-              <input type="text" class="form-control" id="fTitle"
-                     placeholder="e.g. Engineering Maths Textbook by R.K. Jain"
-                     maxlength="255" required/>
-              <div style="font-size:var(--text-xs);color:var(--gray-400);margin-top:.2rem;">
-                <span id="titleCharCount">0</span>/255 characters
-              </div>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Category <span style="color:var(--color-error);">*</span></label>
-              <select class="form-select" id="fCategory" required>
-                <option value="">Select a category</option>
-                ${categoryOptions}
-              </select>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Condition <span style="color:var(--color-error);">*</span></label>
-              <select class="form-select" id="fCondition" required>
-                <option value="">Select condition</option>
-                <option value="new">New</option>
-                <option value="like_new">Like New</option>
-                <option value="good">Good</option>
-                <option value="fair">Fair</option>
-                <option value="poor">Poor</option>
-              </select>
-            </div>
-            <div class="col-12">
-              <label class="form-label">Description <span style="color:var(--color-error);">*</span></label>
-              <textarea class="form-control" id="fDescription" rows="4"
-                        placeholder="Describe your item — condition details, what's included, reason for selling, etc. (minimum 20 characters)"
-                        required></textarea>
-              <div style="font-size:var(--text-xs);color:var(--gray-400);margin-top:.2rem;">
-                <span id="descCharCount">0</span> characters (min 20)
-              </div>
-            </div>
-          </div>
+      ` : ''}
+      <div class="upload-area" id="uploadArea"
+           onclick="document.getElementById('imgInput').click()"
+           ondragover="event.preventDefault();this.classList.add('dragover')"
+           ondragleave="this.classList.remove('dragover')"
+           ondrop="onImgDrop(event)">
+        <i class="bi bi-cloud-upload upload-icon"></i>
+        <div class="upload-text">
+          ${isEdit ? 'Add more photos — click or drag and drop' : 'Click to choose photos or drag and drop'}
         </div>
+        <div class="upload-hint">JPG, PNG or WebP · Max 5 MB each · Up to 5 photos total</div>
+      </div>
+      <input type="file" id="imgInput" accept="image/jpeg,image/png,image/webp"
+             multiple style="display:none;" onchange="onImgSelect(this)"/>
+      <div class="upload-preview-grid mt-2" id="newImgPreview"></div>
+    </div>
 
-        <!-- Section: Price & Location -->
-        <div class="sell-form-section">
-          <div class="sell-form-section-title">Price & Location</div>
-          <div class="row g-3">
-            <div class="col-md-6 price-field-wrap" id="priceFieldWrap">
-              <label class="form-label">Price (₹) <span style="color:var(--color-error);" id="priceRequired">*</span></label>
-              <div style="position:relative;">
-                <span style="position:absolute;top:50%;left:.9rem;transform:translateY(-50%);color:var(--gray-400);font-weight:600;">₹</span>
-                <input type="number" class="form-control" id="fPrice" min="0" step="0.01"
-                       placeholder="0.00" style="padding-left:1.8rem;"/>
-              </div>
-              <div id="priceHint" style="font-size:var(--text-xs);color:var(--gray-400);margin-top:.2rem;"></div>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Pickup Location <span style="color:var(--gray-400);font-weight:400;">(optional)</span></label>
-              <div style="position:relative;">
-                <i class="bi bi-geo-alt" style="position:absolute;top:50%;left:.9rem;transform:translateY(-50%);color:var(--gray-400);pointer-events:none;"></i>
-                <input type="text" class="form-control" id="fLocation"
-                       placeholder="e.g. DTU Library, Gate 2"
-                       style="padding-left:2.2rem;" maxlength="200"/>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section: Images -->
-        <div class="sell-form-section">
-          <div class="sell-form-section-title">
-            Photos
-            <span style="color:var(--gray-400);font-weight:400;font-size:var(--text-xs);margin-left:.5rem;">
-              Up to 5 images. First image is the cover.
-            </span>
-          </div>
-
-          ${isEditMode ? `
-            <div id="existingImagesGrid" class="upload-preview-grid mb-3"></div>
-          ` : ''}
-
-          <div class="upload-area" id="uploadArea">
-            <i class="bi bi-cloud-arrow-up upload-icon"></i>
-            <div class="upload-text">Drag & drop photos here, or <strong style="color:var(--primary-700);cursor:pointer;" onclick="$('imageFileInput').click()">browse</strong></div>
-            <div class="upload-hint">JPG, PNG or WebP • Max 5 MB each • Up to 5 images total</div>
-          </div>
-          <input type="file" id="imageFileInput" multiple accept="image/jpeg,image/png,image/webp"
-                 style="display:none;" onchange="onImagesSelected(event)"/>
-          <div class="upload-preview-grid mt-2" id="newImagesPreview"></div>
-        </div>
-
-        <!-- Submit -->
-        <div class="d-flex gap-2 justify-content-end pt-2">
-          <a href="/pages/products.html" class="btn btn-outline-secondary">Cancel</a>
-          <button type="submit" class="btn btn-primary px-4" id="submitListingBtn">
-            <span id="submitBtnText">
-              <i class="bi bi-check-lg me-1"></i>${isEditMode ? 'Save Changes' : 'Post Listing'}
-            </span>
-            <span id="submitSpinner" class="spinner-border spinner-border-sm ms-2 d-none"></span>
-          </button>
-        </div>
-
-      </form>
+    <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
+      <button class="btn btn-primary btn-lg" id="submitBtn" onclick="submitListingForm()">
+        <span id="submitBtnText">
+          <i class="bi bi-${isEdit?'check-lg':'plus-lg'} me-2"></i>
+          ${isEdit ? 'Save Changes' : 'Post Listing'}
+        </span>
+        <span id="submitBtnSpinner" class="spinner-border spinner-border-sm ms-1 d-none"></span>
+      </button>
+      <a href="${isEdit?'/pages/profile.html':'/pages/products.html'}"
+         class="btn btn-outline-secondary btn-lg">Cancel</a>
     </div>
   `;
 
-  // ── Event listeners ──
-
-  // Listing type change — show/hide price field
-  document.querySelectorAll('input[name="listing_type"]').forEach(radio => {
-    radio.addEventListener('change', onListingTypeChange);
-  });
-  onListingTypeChange(); // run once on init
-
-  // Character counters
-  $('fTitle')?.addEventListener('input', () => {
-    const count = $('titleCharCount');
-    if (count) count.textContent = $('fTitle').value.length;
-  });
-  $('fDescription')?.addEventListener('input', () => {
-    const count = $('descCharCount');
-    if (count) count.textContent = $('fDescription').value.length;
-  });
-
-  // Upload area drag & drop
-  const uploadArea = $('uploadArea');
-  if (uploadArea) {
-    uploadArea.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      uploadArea.classList.add('dragover');
-    });
-    uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
-    uploadArea.addEventListener('drop', (e) => {
-      e.preventDefault();
-      uploadArea.classList.remove('dragover');
-      const files = Array.from(e.dataTransfer.files).filter(f =>
-        ['image/jpeg','image/png','image/webp'].includes(f.type)
-      );
-      addNewFiles(files);
-    });
-    uploadArea.addEventListener('click', () => $('imageFileInput')?.click());
-  }
-
-  // Form submit
-  $('sellForm')?.addEventListener('submit', submitSellForm);
+  const desc = $s('fDescription'); const cnt = $s('descCount');
+  if (desc && cnt) { desc.addEventListener('input', () => { cnt.textContent = desc.value.length; }); }
 };
 
-const onListingTypeChange = () => {
-  const selected = document.querySelector('input[name="listing_type"]:checked')?.value || 'sell';
-  const priceWrap    = $('priceFieldWrap');
-  const priceHint    = $('priceHint');
-  const priceReq     = $('priceRequired');
-
-  if (!priceWrap) return;
-
-  if (selected === 'donate' || selected === 'exchange') {
-    priceWrap.classList.add('hidden');
-    if (priceReq)  priceReq.style.display = 'none';
-    if (priceHint) priceHint.textContent  = selected === 'donate'
-      ? 'This item will be listed as free.'
-      : 'Exchange listings have no price.';
-    const priceInput = $('fPrice');
-    if (priceInput) priceInput.value = '';
+window.onTypeChange = (type) => {
+  const priceRow = $s('priceRow');
+  if (!priceRow) return;
+  if (type === 'donate' || type === 'exchange') {
+    priceRow.style.display = 'none';
+    const fp = $s('fPrice'); if (fp) fp.value = '0';
   } else {
-    priceWrap.classList.remove('hidden');
-    if (priceReq)  priceReq.style.display = '';
-    if (priceHint) priceHint.textContent  = selected === 'rent'
-      ? 'Set your monthly rent amount.'
-      : '';
+    priceRow.style.display = '';
   }
 };
 
-/* ── Image Selection & Preview ───────────────────────────── */
-
-window.onImagesSelected = (event) => {
-  const files = Array.from(event.target.files);
-  addNewFiles(files);
-  event.target.value = ''; // reset so same file can be re-selected
+window.onImgSelect = (input) => { addImages(Array.from(input.files)); input.value = ''; };
+window.onImgDrop   = (e) => {
+  e.preventDefault();
+  $s('uploadArea')?.classList.remove('dragover');
+  addImages(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')));
 };
 
-const addNewFiles = (files) => {
-  const maxTotal = 5;
-  const usedSlots = existingImages.filter(i => !i.deleted).length + selectedFiles.length;
-  const remaining  = maxTotal - usedSlots;
-
-  if (remaining <= 0) {
-    showToast('warning', 'Limit reached', 'Maximum 5 images allowed per listing.');
-    return;
-  }
-
-  const toAdd = files.slice(0, remaining);
-  const oversized = files.filter(f => f.size > 5 * 1024 * 1024);
-  if (oversized.length > 0) {
-    showToast('warning', 'File too large', `${oversized.length} image(s) exceed 5 MB and were skipped.`);
-  }
-
-  const valid = toAdd.filter(f => f.size <= 5 * 1024 * 1024);
-  selectedFiles = [...selectedFiles, ...valid];
-  renderNewImagePreviews();
+const addImages = (files) => {
+  const existingCount = document.querySelectorAll('#existingImages .upload-preview-item').length;
+  const slots = 5 - existingCount - selectedImages.length;
+  if (slots <= 0) { showToast('warning', 'Limit reached', 'Max 5 photos total.'); return; }
+  files.slice(0, slots).forEach(file => {
+    if (file.size > 5 * 1024 * 1024) { showToast('warning', 'Too large', `${file.name} exceeds 5 MB.`); return; }
+    selectedImages.push(file);
+  });
+  renderNewImgPreviews();
 };
 
-const renderNewImagePreviews = () => {
-  const container = $('newImagesPreview');
-  if (!container) return;
-
-  container.innerHTML = selectedFiles.map((file, idx) => {
-    const url = URL.createObjectURL(file);
-    return `
-      <div class="upload-preview-item" id="newImg_${idx}">
-        <img src="${url}" alt="Preview"/>
-        ${idx === 0 && existingImages.filter(i => !i.deleted).length === 0
-          ? `<span class="upload-primary-badge">Cover</span>`
-          : ''}
-        <button class="upload-remove-btn" onclick="removeNewImage(${idx})" title="Remove">
-          <i class="bi bi-x"></i>
-        </button>
-      </div>
-    `;
-  }).join('');
+const renderNewImgPreviews = () => {
+  const preview = $s('newImgPreview');
+  if (!preview) return;
+  preview.innerHTML = selectedImages.map((file, i) => `
+    <div class="upload-preview-item">
+      <img src="${URL.createObjectURL(file)}" alt="Preview"/>
+      ${i === 0 && !document.querySelector('#existingImages .upload-preview-item')
+        ? '<div class="upload-primary-badge">Cover</div>' : ''}
+      <button class="upload-remove-btn" onclick="removeNewImage(${i})">
+        <i class="bi bi-x"></i>
+      </button>
+    </div>
+  `).join('');
 };
 
-window.removeNewImage = (idx) => {
-  selectedFiles.splice(idx, 1);
-  renderNewImagePreviews();
-};
-
-/* ── Existing images (edit mode) ─────────────────────────── */
-
-const renderExistingImages = () => {
-  const container = $('existingImagesGrid');
-  if (!container) return;
-
-  container.innerHTML = existingImages
-    .filter(img => !img.deleted)
-    .map(img => `
-      <div class="upload-preview-item" id="existImg_${img.id}">
-        <img src="${img.image_url}" alt="Product Image"/>
-        ${img.is_primary ? `<span class="upload-primary-badge">Cover</span>` : ''}
-        <button class="upload-remove-btn" onclick="removeExistingImage(${img.id})" title="Remove">
-          <i class="bi bi-x"></i>
-        </button>
-      </div>
-    `).join('');
-};
+window.removeNewImage = (idx) => { selectedImages.splice(idx, 1); renderNewImgPreviews(); };
 
 window.removeExistingImage = async (imageId) => {
-  const img = existingImages.find(i => i.id === imageId);
-  if (!img) return;
-
+  if (!editProductId) return;
   try {
     await API.del(`/products/${editProductId}/images/${imageId}`);
-    img.deleted = true;
-    renderExistingImages();
-    showToast('info', 'Removed', 'Image deleted from listing.');
-  } catch (err) {
-    showToast('error', 'Error', err.message || 'Could not delete image.');
-  }
+    document.getElementById(`ei_${imageId}`)?.remove();
+    showToast('info', 'Removed', 'Photo removed.');
+  } catch (err) { showToast('error', 'Error', err.message); }
 };
 
-/* ── Prefill edit form ───────────────────────────────────── */
-
-const prefillEditForm = async (productId) => {
-  try {
-    const data    = await API.get(`/products/${productId}`);
-    const product = data.data.product;
-
-    // Verify ownership
-    const me = API.getCurrentUser();
-    if (product.seller_id !== me?.id) {
-      showFormAlert('You are not authorised to edit this listing.');
-      setTimeout(() => window.location.href = '/pages/products.html', 2000);
-      return;
-    }
-
-    // Set listing type radio
-    const ltRadio = document.querySelector(`input[name="listing_type"][value="${product.listing_type}"]`);
-    if (ltRadio) { ltRadio.checked = true; onListingTypeChange(); }
-
-    // Fill fields
-    const fTitle = $('fTitle');        if (fTitle)   { fTitle.value   = product.title;         $('titleCharCount').textContent = product.title.length; }
-    const fDesc  = $('fDescription');  if (fDesc)    { fDesc.value    = product.description;   $('descCharCount').textContent  = product.description.length; }
-    const fPrice = $('fPrice');        if (fPrice)   fPrice.value     = product.price > 0 ? product.price : '';
-    const fLoc   = $('fLocation');     if (fLoc)     fLoc.value       = product.location || '';
-    const fCat   = $('fCategory');     if (fCat)     fCat.value       = product.category_id;
-    const fCond  = $('fCondition');    if (fCond)    fCond.value      = product.condition_type;
-
-    // Existing images
-    existingImages = product.images.map(img => ({ ...img, deleted: false }));
-    renderExistingImages();
-
-    // Update page header
-    const header = document.querySelector('.sell-form-header h4');
-    if (header) header.textContent = 'Edit Listing';
-
-    const btnText = $('submitBtnText');
-    if (btnText) btnText.innerHTML = '<i class="bi bi-check-lg me-1"></i>Save Changes';
-
-  } catch (err) {
-    showFormAlert('error', `Could not load listing: ${err.message}`);
-  }
-};
-
-/* ── Submit sell / edit form ─────────────────────────────── */
-
-const submitSellForm = async (e) => {
-  e.preventDefault();
-
+window.submitListingForm = async () => {
   const listing_type   = document.querySelector('input[name="listing_type"]:checked')?.value;
-  const title          = $('fTitle')?.value.trim();
-  const description    = $('fDescription')?.value.trim();
-  const price          = $('fPrice')?.value;
-  const category_id    = $('fCategory')?.value;
-  const condition_type = $('fCondition')?.value;
-  const location       = $('fLocation')?.value.trim();
+  const title          = $s('fTitle')?.value.trim();
+  const description    = $s('fDescription')?.value.trim();
+  const category_id    = $s('fCategory')?.value;
+  const condition_type = $s('fCondition')?.value;
+  const price          = $s('fPrice')?.value || '0';
+  const location       = $s('fLocation')?.value.trim();
 
-  // ── Client-side validation ──
-  if (!title)          return showFormAlert('error', 'Please enter a title.');
-  if (title.length < 5) return showFormAlert('error', 'Title must be at least 5 characters.');
-  if (!category_id)    return showFormAlert('error', 'Please select a category.');
-  if (!condition_type) return showFormAlert('error', 'Please select the item condition.');
-  if (!description)    return showFormAlert('error', 'Please enter a description.');
-  if (description.length < 20) return showFormAlert('error', 'Description must be at least 20 characters.');
+  const alertEl   = $s('sellAlert');
+  const showAlert = (msg) => {
+    if (!alertEl) return;
+    alertEl.style.display        = 'block';
+    alertEl.style.background     = 'var(--color-error-light)';
+    alertEl.style.color          = '#7f1d1d';
+    alertEl.style.borderLeftColor = 'var(--color-error)';
+    alertEl.textContent          = msg;
+    alertEl.scrollIntoView({ behavior:'smooth', block:'center' });
+  };
 
-  if ((listing_type === 'sell' || listing_type === 'rent') && (!price || parseFloat(price) <= 0)) {
-    return showFormAlert('error', 'Please enter a valid price greater than 0.');
+  if (!listing_type)              return showAlert('Please select a listing type.');
+  if (!title || title.length < 3) return showAlert('Please enter a title (minimum 3 characters).');
+  if (!description || description.length < 10) return showAlert('Please enter a description (minimum 10 characters).');
+  if (!category_id)               return showAlert('Please select a category.');
+  if (!condition_type)            return showAlert('Please select the item condition.');
+  if (!location)                  return showAlert('Please enter a pickup location.');
+  if (listing_type !== 'donate' && listing_type !== 'exchange') {
+    if (isNaN(parseFloat(price)) || parseFloat(price) < 0) return showAlert('Please enter a valid price.');
   }
 
-  if (!isEditMode && selectedFiles.length === 0) {
-    return showFormAlert('error', 'Please upload at least one photo of the item.');
-  }
+  const existingCount = document.querySelectorAll('#existingImages .upload-preview-item').length;
+  if (!editProductId && selectedImages.length === 0)               return showAlert('Please add at least one photo.');
+  if (editProductId && existingCount === 0 && selectedImages.length === 0) return showAlert('Please add at least one photo.');
 
-  // ── Build FormData ──
-  const formData = new FormData();
-  formData.append('title',          title);
-  formData.append('description',    description);
-  formData.append('listing_type',   listing_type);
-  formData.append('condition_type', condition_type);
-  formData.append('category_id',    category_id);
-  formData.append('price', (listing_type === 'donate' || listing_type === 'exchange') ? 0 : parseFloat(price));
-  if (location) formData.append('location', location);
-  selectedFiles.forEach(file => formData.append('images', file));
+  if (alertEl) alertEl.style.display = 'none';
 
-  const btn = $('submitListingBtn');
-  const txt = $('submitBtnText');
-  const spn = $('submitSpinner');
+  const btn = $s('submitBtn'); const txt = $s('submitBtnText'); const spn = $s('submitBtnSpinner');
   if (btn) btn.disabled = true;
   if (spn) spn.classList.remove('d-none');
-  if (txt) txt.textContent = isEditMode ? 'Saving...' : 'Posting...';
+  if (txt) txt.textContent = editProductId ? 'Saving...' : 'Posting...';
 
   try {
-    let data;
-    if (isEditMode) {
-      data = await API.put(`/products/${editProductId}`, formData);
-    } else {
-      data = await API.post('/products', formData);
-    }
+    const fd = new FormData();
+    fd.append('listing_type',   listing_type);
+    fd.append('title',          title);
+    fd.append('description',    description);
+    fd.append('category_id',    category_id);
+    fd.append('condition_type', condition_type);
+    fd.append('price', (listing_type === 'donate' || listing_type === 'exchange') ? '0' : price);
+    fd.append('location', location);
+    selectedImages.forEach(file => fd.append('images', file));
 
-    const productId = data.data.product.id;
-    showToast('success', isEditMode ? 'Updated!' : 'Posted!',
-      isEditMode ? 'Your listing has been updated.' : 'Your listing is now live!');
-    setTimeout(() => window.location.href = `/pages/product-detail.html?id=${productId}`, 1000);
+    let res;
+    if (editProductId) res = await API.put(`/products/${editProductId}`, fd);
+    else               res = await API.post('/products', fd);
 
+    const savedId = res?.data?.product?.id || editProductId;
+    showToast('success', editProductId ? 'Updated!' : 'Posted!', 'Your listing is live.');
+    setTimeout(() => window.location.href = `/pages/product-detail.html?id=${savedId}`, 900);
   } catch (err) {
-    showFormAlert('error', err.message || 'Could not save listing. Please try again.');
+    if (alertEl) { alertEl.style.display = 'block'; alertEl.textContent = err.message || 'Could not save listing.'; }
     if (btn) btn.disabled = false;
     if (spn) spn.classList.add('d-none');
-    if (txt) txt.innerHTML = isEditMode
-      ? '<i class="bi bi-check-lg me-1"></i>Save Changes'
-      : '<i class="bi bi-check-lg me-1"></i>Post Listing';
+    if (txt) txt.innerHTML = `<i class="bi bi-${editProductId?'check-lg':'plus-lg'} me-2"></i>${editProductId?'Save Changes':'Post Listing'}`;
   }
 };
-
-const showFormAlert = (type, message) => {
-  const el = $('sellFormAlert');
-  if (!el) return;
-  el.style.display    = 'block';
-  el.style.background = type === 'error' ? 'var(--color-error-light)' : 'var(--color-success-light)';
-  el.style.color      = type === 'error' ? '#7f1d1d' : '#14532d';
-  el.style.borderLeft = `4px solid ${type === 'error' ? 'var(--color-error)' : 'var(--color-success)'}`;
-  el.textContent      = message;
-  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-};
-
-/* ═══════════════════════════════════════════════════════════
-   AUTO-INIT
-═══════════════════════════════════════════════════════════ */
-document.addEventListener('DOMContentLoaded', () => {
-  const path = window.location.pathname;
-
-  if (path.includes('products.html')) {
-    initBrowse();
-  } else if (path.includes('sell.html') || path.includes('edit-product.html')) {
-    initSellForm();
-  }
-});

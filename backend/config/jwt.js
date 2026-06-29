@@ -5,26 +5,16 @@ const JWT_SECRET     = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 if (!JWT_SECRET) {
-  throw new Error('JWT_SECRET is not defined in environment variables.');
+  throw new Error('FATAL: JWT_SECRET is not defined in environment variables.');
+}
+if (JWT_SECRET.length < 32) {
+  throw new Error('FATAL: JWT_SECRET must be at least 32 characters long.');
 }
 
-/**
- * Sign a JWT with a given payload
- * @param {Object} payload - Data to encode (e.g. { id, email })
- * @returns {string} Signed JWT string
- */
-const signToken = (payload) => {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
-};
+const signToken = (payload) =>
+  jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 
-/**
- * Verify and decode a JWT string
- * @param {string} token
- * @returns {Object} Decoded payload
- * @throws JsonWebTokenError | TokenExpiredError
- */
-const verifyToken = (token) => {
-  return jwt.verify(token, JWT_SECRET);
-};
+const verifyToken = (token) =>
+  jwt.verify(token, JWT_SECRET);
 
 module.exports = { signToken, verifyToken };

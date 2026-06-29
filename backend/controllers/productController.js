@@ -1,518 +1,199 @@
-const productModel = require('../models/productModel');
+const { pool }              = require('../config/db');
 const { uploadToCloudinary, deleteFromCloudinary } = require('../config/cloudinary');
-const {
-  paginate,
-  sanitizeString,
-  successResponse,
-  createError,
-} = require('../utils/helpers');
-const {
-  validateRequiredFields,
-  isValidListingType,
-  isValidCondition,
-  isValidPrice,
-  validatePagination,
-} = require('../utils/validators');
+const productModel          = require('../models/productModel');
+const { successResponse, paginate, sanitizeString } = require('../utils/helpers');
 
-/* ─────────────────────────────────────────────────────────
-   GET /api/products/categories
-   Public — returns all categories for filter UI
-───────────────────────────────────────────────────────── */
 const getCategories = async (req, res, next) => {
   try {
     const categories = await productModel.getAllCategories();
     return res.status(200).json(successResponse('Categories fetched.', { categories }));
-  } catch (error) {
-    next(error);
-  }
+  } catch (error) { next(error); }
 };
 
-/* ─────────────────────────────────────────────────────────
-   GET /api/products
-   Public — paginated, filtered, sorted product list
-───────────────────────────────────────────────────────── */
 const getProducts = async (req, res, next) => {
   try {
-    const {
-      page, limit,
-      type, category, condition,
-      min_price, max_price,
-      sort,
-    } = req.query;
-
-    const { page: currentPage, limit: perPage } = validatePagination(page, limit);
-
-    // Resolve category slug → id if a slug was passed
-    let categoryId = null;
-    if (category) {
-      const allCats = await productModel.getAllCategories();
-      // Accept either a numeric id or a slug string
-      const found = allCats.find(
-        c => c.id === parseInt(category) || c.slug === category
-      );
-      if (found) categoryId = found.id;
-    }
-
-    // Total count for pagination metadata
-    const countResult = await productModel.findAll({
-      listing_type:   type        || null,
-      category_id:    categoryId,
-      condition_type: condition   || null,
-      min_price:      min_price   || null,
-      max_price:      max_price   || null,
-      is_available:   1,
-      sort:           sort        || 'newest',
-      limit:          1,
-      offset:         0,
-      viewer_user_id: req.user?.id || null,
+    const { listing_type, category_id, condition_type, price_min, price_max, sort, page, limit, seller_id } = req.query;
+    const result = await productModel.findAll({
+      listing_type, category_id, condition_type, price_min, price_max,
+      sort, page, limit, seller_id, viewer_user_id: req.user?.id || null,
     });
 
-    const { currentPage: cp, perPage: pp, totalPages, offset } = paginate(
-      currentPage, perPage, countResult.total
-    );
-
-    const { products, total } = await productModel.findAll({
-      listing_type:   type        || null,
-      category_id:    categoryId,
-      condition_type: condition   || null,
-      min_price:      min_price   || null,
-      max_price:      max_price   || null,
-      is_available:   1,
-      sort:           sort        || 'newest',
-      limit:          pp,
-      offset,
-      viewer_user_id: req.user?.id || null,
-    });
-
-    return res.status(200).json(
-      successResponse('Products fetched.', {
-        products,
-        pagination: {
-          currentPage: cp,
-          perPage:     pp,
-          totalCount:  total,
-          totalPages,
-        },
-      })
-    );
-  } catch (error) {
-    next(error);
-  }
+    return res.status(200).json(successResponse('Products fetched.', {
+      products: result.products,
+      pagination: {
+        currentPage: result.currentPage,
+        perPage:     result.perPage,
+        totalCount:  result.total,
+        totalPages:  Math.ceil(result.total / result.perPage),
+      },
+    }));
+  } catch (error) { next(error); }
 };
 
-/* ─────────────────────────────────────────────────────────
-   GET /api/products/:id
-   Public — single product detail
-───────────────────────────────────────────────────────── */
+const getMyListings = async (req, res, next) => {
+  try {
+    const [products] = await pool.query(`
+      SELECT p.id, p.title, p.price, p.listing_type, p.condition_type, p.is_available, p.location, p.views, p.created_at,
+             c.name AS category_name, pi.image_url AS primary_image
+      FROM products p
+      LEFT JOIN categories c ON c.id=p.category_id
+      LEFT JOIN product_images pi ON pi.product_id=p.id AND pi.is_primary=1
+      WHERE p.seller_id=? ORDER BY p.created_at DESC
+    `, [req.user.id]);
+    return res.status(200).json(successResponse('My listings.', { products }));
+  } catch (error) { next(error); }
+};
+
 const getProductById = async (req, res, next) => {
   try {
     const { id } = req.params;
+    if (!id || isNaN(id)) return res.status(400).json({ success: false, message: 'Invalid ID.' });
 
-    if (!id || isNaN(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
-    }
+    await pool.query(`UPDATE products SET views=views+1 WHERE id=?`, [parseInt(id)]);
 
     const product = await productModel.findById(parseInt(id), req.user?.id || null);
+    if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
 
-    if (!product) {
-      return res.status(404).json({ success: false, message: 'Product not found.' });
-    }
+    const images  = await productModel.getImages(parseInt(id));
+    const related = await productModel.getRelated(product.category_id, parseInt(id));
 
-    // Increment view counter (fire-and-forget)
-    productModel.incrementViews(parseInt(id)).catch(() => {});
-
-    // Related products
-    const related = await productModel.findRelated(
-      product.id,
-      product.category_id,
-      product.seller_id,
-      4
-    );
-
-    return res.status(200).json(
-      successResponse('Product fetched.', { product, related })
-    );
-  } catch (error) {
-    next(error);
-  }
+    return res.status(200).json(successResponse('Product fetched.', {
+      product: {
+        ...product,
+        images,
+        primary_image: images.find(i => i.is_primary)?.image_url || images[0]?.image_url || null,
+      },
+      related,
+    }));
+  } catch (error) { next(error); }
 };
 
-/* ─────────────────────────────────────────────────────────
-   POST /api/products
-   Protected — create a new listing with optional images
-───────────────────────────────────────────────────────── */
 const createProduct = async (req, res, next) => {
   try {
-    const {
-      title, description, price,
-      listing_type, condition_type,
-      category_id, location,
-    } = req.body;
+    const { listing_type, title, description, category_id, condition_type, price, location } = req.body;
 
-    // ── Validation ──
-    const missing = validateRequiredFields(req.body, [
-      'title', 'description', 'listing_type', 'condition_type', 'category_id',
-    ]);
-    if (missing) {
-      return res.status(400).json({ success: false, message: missing });
+    if (!listing_type || !title || !description || !category_id || !condition_type || !location) {
+      return res.status(400).json({ success: false, message: 'All required fields must be filled.' });
     }
 
-    if (title.trim().length < 5) {
-      return res.status(400).json({ success: false, message: 'Title must be at least 5 characters.' });
-    }
-
-    if (title.trim().length > 255) {
-      return res.status(400).json({ success: false, message: 'Title must not exceed 255 characters.' });
-    }
-
-    if (description.trim().length < 20) {
-      return res.status(400).json({ success: false, message: 'Description must be at least 20 characters.' });
-    }
-
-    if (!isValidListingType(listing_type)) {
-      return res.status(400).json({ success: false, message: 'Invalid listing type. Must be sell, rent, exchange, or donate.' });
-    }
-
-    if (!isValidCondition(condition_type)) {
-      return res.status(400).json({ success: false, message: 'Invalid condition. Must be new, like_new, good, fair, or poor.' });
-    }
-
-    // Price is required for sell/rent; 0 for exchange/donate
-    const finalPrice = (listing_type === 'donate' || listing_type === 'exchange')
-      ? 0
-      : parseFloat(price);
-
-    if (listing_type === 'sell' || listing_type === 'rent') {
-      if (!isValidPrice(finalPrice) || finalPrice <= 0) {
-        return res.status(400).json({ success: false, message: 'Please provide a valid price greater than 0.' });
-      }
-    }
-
-    if (isNaN(parseInt(category_id))) {
-      return res.status(400).json({ success: false, message: 'Please select a valid category.' });
-    }
-
-    // ── Create product record ──
-    const productId = await productModel.createProduct({
-      seller_id:      req.user.id,
-      category_id:    parseInt(category_id),
-      title:          sanitizeString(title),
-      description:    description.trim(),
-      price:          finalPrice,
-      listing_type,
-      condition_type,
-      location:       location ? sanitizeString(location) : null,
-    });
-
-    // ── Upload images to Cloudinary ──
-    const uploadedImages = [];
-    if (req.files && req.files.length > 0) {
-      for (let i = 0; i < req.files.length; i++) {
-        const file      = req.files[i];
-        const isPrimary = i === 0;
-        try {
-          const result = await uploadToCloudinary(file.buffer, 'products');
-          await productModel.addProductImage(productId, result.secure_url, result.public_id, isPrimary);
-          uploadedImages.push({ url: result.secure_url, public_id: result.public_id, is_primary: isPrimary });
-        } catch (imgErr) {
-          // Log but don't fail the whole request if one image upload fails
-          console.error(`Image upload failed for product ${productId}:`, imgErr.message);
-        }
-      }
-    }
-
-    const product = await productModel.findById(productId, req.user.id);
-
-    return res.status(201).json(
-      successResponse('Listing created successfully!', { product })
+    const [result] = await pool.query(
+      `INSERT INTO products (seller_id, category_id, listing_type, title, description, condition_type, price, location)
+       VALUES (?,?,?,?,?,?,?,?)`,
+      [req.user.id, parseInt(category_id), listing_type, sanitizeString(title), description.trim(),
+       condition_type, parseFloat(price) || 0, sanitizeString(location)]
     );
-  } catch (error) {
-    next(error);
-  }
+
+    const productId = result.insertId;
+
+    if (req.files && req.files.length > 0) {
+      const uploads = req.files.slice(0, 5).map((file, idx) =>
+        uploadToCloudinary(file.buffer, { folder: 'campus-exchange/products' }).then(r =>
+          pool.query(`INSERT INTO product_images (product_id, image_url, is_primary) VALUES (?,?,?)`,
+            [productId, r.secure_url, idx === 0 ? 1 : 0])
+        )
+      );
+      await Promise.all(uploads);
+    }
+
+    const [rows] = await pool.query(`SELECT * FROM products WHERE id=? LIMIT 1`, [productId]);
+    return res.status(201).json(successResponse('Listing created!', { product: rows[0] }));
+  } catch (error) { next(error); }
 };
 
-/* ─────────────────────────────────────────────────────────
-   PUT /api/products/:id
-   Protected — update an existing listing (owner only)
-───────────────────────────────────────────────────────── */
 const updateProduct = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { listing_type, title, description, category_id, condition_type, price, location } = req.body;
 
-    if (!id || isNaN(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
-    }
+    const [owned] = await pool.query(`SELECT id FROM products WHERE id=? AND seller_id=? LIMIT 1`, [parseInt(id), req.user.id]);
+    if (owned.length === 0) return res.status(403).json({ success: false, message: 'Not authorized.' });
 
-    // ── Ownership check ──
-    const owned = await productModel.isOwner(parseInt(id), req.user.id);
-    if (!owned) {
-      return res.status(403).json({ success: false, message: 'You are not authorised to edit this listing.' });
-    }
+    await pool.query(
+      `UPDATE products SET listing_type=?, title=?, description=?, category_id=?, condition_type=?, price=?, location=? WHERE id=?`,
+      [listing_type, sanitizeString(title), description.trim(), parseInt(category_id), condition_type, parseFloat(price) || 0, sanitizeString(location), parseInt(id)]
+    );
 
-    const {
-      title, description, price,
-      listing_type, condition_type,
-      category_id, location,
-    } = req.body;
-
-    // Validate only the fields that were provided
-    if (title && title.trim().length < 5) {
-      return res.status(400).json({ success: false, message: 'Title must be at least 5 characters.' });
-    }
-
-    if (description && description.trim().length < 20) {
-      return res.status(400).json({ success: false, message: 'Description must be at least 20 characters.' });
-    }
-
-    if (listing_type && !isValidListingType(listing_type)) {
-      return res.status(400).json({ success: false, message: 'Invalid listing type.' });
-    }
-
-    if (condition_type && !isValidCondition(condition_type)) {
-      return res.status(400).json({ success: false, message: 'Invalid condition.' });
-    }
-
-    // Recalculate price if listing_type changed or price updated
-    let finalPrice = price !== undefined ? parseFloat(price) : undefined;
-    const effectiveType = listing_type;
-    if (effectiveType === 'donate' || effectiveType === 'exchange') {
-      finalPrice = 0;
-    } else if (finalPrice !== undefined && !isValidPrice(finalPrice)) {
-      return res.status(400).json({ success: false, message: 'Invalid price value.' });
-    }
-
-    await productModel.updateProduct(parseInt(id), {
-      title:          title          ? sanitizeString(title)          : null,
-      description:    description    ? description.trim()             : null,
-      price:          finalPrice,
-      listing_type:   listing_type   || null,
-      condition_type: condition_type || null,
-      category_id:    category_id    ? parseInt(category_id)         : null,
-      location:       location       ? sanitizeString(location)       : null,
-    });
-
-    // ── Handle new image uploads ──
     if (req.files && req.files.length > 0) {
-      // Check existing image count
-      const existingImages = await productModel.getProductImages(parseInt(id));
-      const slots          = 5 - existingImages.length;
-
+      const [cnt] = await pool.query(`SELECT COUNT(*) AS c FROM product_images WHERE product_id=?`, [parseInt(id)]);
+      const slots = 5 - (cnt[0]?.c || 0);
       if (slots > 0) {
-        const filesToUpload = req.files.slice(0, slots);
-        const noPrimary     = existingImages.length === 0;
-
-        for (let i = 0; i < filesToUpload.length; i++) {
-          try {
-            const result = await uploadToCloudinary(filesToUpload[i].buffer, 'products');
-            await productModel.addProductImage(
-              parseInt(id),
-              result.secure_url,
-              result.public_id,
-              noPrimary && i === 0
-            );
-          } catch (imgErr) {
-            console.error(`Image upload failed during update:`, imgErr.message);
-          }
-        }
+        await Promise.all(req.files.slice(0, slots).map((file, idx) =>
+          uploadToCloudinary(file.buffer, { folder: 'campus-exchange/products' }).then(r =>
+            pool.query(`INSERT INTO product_images (product_id, image_url, is_primary) VALUES (?,?,?)`,
+              [parseInt(id), r.secure_url, cnt[0].c === 0 && idx === 0 ? 1 : 0])
+          )
+        ));
       }
     }
 
-    const product = await productModel.findById(parseInt(id), req.user.id);
-
-    return res.status(200).json(
-      successResponse('Listing updated successfully.', { product })
-    );
-  } catch (error) {
-    next(error);
-  }
+    const [rows] = await pool.query(`SELECT * FROM products WHERE id=? LIMIT 1`, [parseInt(id)]);
+    return res.status(200).json(successResponse('Listing updated.', { product: rows[0] }));
+  } catch (error) { next(error); }
 };
 
-/* ─────────────────────────────────────────────────────────
-   PATCH /api/products/:id/availability
-   Protected — toggle is_available (owner only)
-───────────────────────────────────────────────────────── */
 const toggleAvailability = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { is_available } = req.body;
-
-    if (!id || isNaN(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
-    }
-
-    if (is_available === undefined || is_available === null) {
-      return res.status(400).json({ success: false, message: 'is_available field is required.' });
-    }
-
-    const owned = await productModel.isOwner(parseInt(id), req.user.id);
-    if (!owned) {
-      return res.status(403).json({ success: false, message: 'Not authorised.' });
-    }
-
-    await productModel.setAvailability(parseInt(id), parseInt(is_available) === 1);
-
-    return res.status(200).json(
-      successResponse(
-        parseInt(is_available) === 1 ? 'Listing marked as available.' : 'Listing marked as unavailable.',
-        { is_available: parseInt(is_available) === 1 ? 1 : 0 }
-      )
-    );
-  } catch (error) {
-    next(error);
-  }
+    const [owned] = await pool.query(`SELECT id FROM products WHERE id=? AND seller_id=? LIMIT 1`, [parseInt(id), req.user.id]);
+    if (owned.length === 0) return res.status(403).json({ success: false, message: 'Not authorized.' });
+    await pool.query(`UPDATE products SET is_available=? WHERE id=?`, [is_available ? 1 : 0, parseInt(id)]);
+    return res.status(200).json(successResponse('Availability updated.', { is_available: !!is_available }));
+  } catch (error) { next(error); }
 };
 
-/* ─────────────────────────────────────────────────────────
-   DELETE /api/products/:id
-   Protected — delete a listing and all its Cloudinary images
-───────────────────────────────────────────────────────── */
 const deleteProduct = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const [owned] = await pool.query(`SELECT id FROM products WHERE id=? AND seller_id=? LIMIT 1`, [parseInt(id), req.user.id]);
+    if (owned.length === 0) return res.status(403).json({ success: false, message: 'Not authorized.' });
 
-    if (!id || isNaN(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
-    }
+    const [images] = await pool.query(`SELECT image_url FROM product_images WHERE product_id=?`, [parseInt(id)]);
+    await Promise.all(images.map(img => {
+      const parts = img.image_url.split('/');
+      const file  = parts[parts.length - 1];
+      return deleteFromCloudinary(`campus-exchange/products/${file.split('.')[0]}`).catch(() => {});
+    }));
 
-    const owned = await productModel.isOwner(parseInt(id), req.user.id);
-    if (!owned) {
-      return res.status(403).json({ success: false, message: 'Not authorised to delete this listing.' });
-    }
-
-    // deleteProduct returns the images array for Cloudinary cleanup
-    const images = await productModel.deleteProduct(parseInt(id));
-
-    // Delete all images from Cloudinary (fire-and-forget per image)
-    for (const img of images) {
-      deleteFromCloudinary(img.public_id).catch(err => {
-        console.error(`Cloudinary delete failed for ${img.public_id}:`, err.message);
-      });
-    }
-
-    return res.status(200).json(
-      successResponse('Listing deleted successfully.')
-    );
-  } catch (error) {
-    next(error);
-  }
+    await pool.query(`DELETE FROM products WHERE id=?`, [parseInt(id)]);
+    return res.status(200).json(successResponse('Listing deleted.', {}));
+  } catch (error) { next(error); }
 };
 
-/* ─────────────────────────────────────────────────────────
-   DELETE /api/products/:id/images/:imageId
-   Protected — delete a single image from a listing
-───────────────────────────────────────────────────────── */
 const deleteProductImage = async (req, res, next) => {
   try {
     const { id, imageId } = req.params;
-
-    if (!id || isNaN(id) || !imageId || isNaN(imageId)) {
-      return res.status(400).json({ success: false, message: 'Invalid product or image ID.' });
-    }
-
-    const owned = await productModel.isOwner(parseInt(id), req.user.id);
-    if (!owned) {
-      return res.status(403).json({ success: false, message: 'Not authorised.' });
-    }
-
-    // Check product has more than one image before allowing deletion
-    const existingImages = await productModel.getProductImages(parseInt(id));
-    if (existingImages.length <= 1) {
-      return res.status(400).json({
-        success: false,
-        message: 'Cannot delete the only image. Add another image first, or delete the listing.',
-      });
-    }
-
-    const deleted = await productModel.deleteProductImage(parseInt(imageId), parseInt(id));
-    if (!deleted) {
-      return res.status(404).json({ success: false, message: 'Image not found.' });
-    }
-
-    // Delete from Cloudinary
-    deleteFromCloudinary(deleted.public_id).catch(err => {
-      console.error(`Cloudinary delete failed for ${deleted.public_id}:`, err.message);
-    });
-
-    const updatedImages = await productModel.getProductImages(parseInt(id));
-
-    return res.status(200).json(
-      successResponse('Image deleted.', { images: updatedImages })
+    const [owned] = await pool.query(
+      `SELECT p.id FROM products p JOIN product_images pi ON pi.product_id=p.id
+       WHERE p.id=? AND p.seller_id=? AND pi.id=? LIMIT 1`,
+      [parseInt(id), req.user.id, parseInt(imageId)]
     );
-  } catch (error) {
-    next(error);
-  }
+    if (owned.length === 0) return res.status(403).json({ success: false, message: 'Not authorized.' });
+
+    const [imgRows] = await pool.query(`SELECT image_url FROM product_images WHERE id=? LIMIT 1`, [parseInt(imageId)]);
+    if (imgRows.length > 0) {
+      const parts = imgRows[0].image_url.split('/');
+      const file  = parts[parts.length - 1];
+      await deleteFromCloudinary(`campus-exchange/products/${file.split('.')[0]}`).catch(() => {});
+    }
+
+    await pool.query(`DELETE FROM product_images WHERE id=?`, [parseInt(imageId)]);
+    return res.status(200).json(successResponse('Image removed.', {}));
+  } catch (error) { next(error); }
 };
 
-/* ─────────────────────────────────────────────────────────
-   PATCH /api/products/:id/images/:imageId/primary
-   Protected — set an image as the primary/cover image
-───────────────────────────────────────────────────────── */
 const setPrimaryImage = async (req, res, next) => {
   try {
     const { id, imageId } = req.params;
-
-    if (!id || isNaN(id) || !imageId || isNaN(imageId)) {
-      return res.status(400).json({ success: false, message: 'Invalid product or image ID.' });
-    }
-
-    const owned = await productModel.isOwner(parseInt(id), req.user.id);
-    if (!owned) {
-      return res.status(403).json({ success: false, message: 'Not authorised.' });
-    }
-
-    await productModel.setPrimaryImage(parseInt(imageId), parseInt(id));
-
-    const images = await productModel.getProductImages(parseInt(id));
-
-    return res.status(200).json(
-      successResponse('Cover image updated.', { images })
-    );
-  } catch (error) {
-    next(error);
-  }
-};
-
-/* ─────────────────────────────────────────────────────────
-   GET /api/products/my
-   Protected — returns only the authenticated user's listings
-───────────────────────────────────────────────────────── */
-const getMyListings = async (req, res, next) => {
-  try {
-    const { page, limit, sort } = req.query;
-    const { page: cp, limit: pp } = validatePagination(page, limit);
-    const { offset } = paginate(cp, pp, 0);
-
-    const { products, total } = await productModel.findAll({
-      seller_id:      req.user.id,
-      is_available:   undefined,   // show all — available AND unavailable
-      sort:           sort || 'newest',
-      limit:          pp,
-      offset,
-      viewer_user_id: req.user.id,
-    });
-
-    const { totalPages } = paginate(cp, pp, total);
-
-    return res.status(200).json(
-      successResponse('Your listings fetched.', {
-        products,
-        pagination: { currentPage: cp, perPage: pp, totalCount: total, totalPages },
-      })
-    );
-  } catch (error) {
-    next(error);
-  }
+    const [owned] = await pool.query(`SELECT id FROM products WHERE id=? AND seller_id=? LIMIT 1`, [parseInt(id), req.user.id]);
+    if (owned.length === 0) return res.status(403).json({ success: false, message: 'Not authorized.' });
+    await pool.query(`UPDATE product_images SET is_primary=0 WHERE product_id=?`, [parseInt(id)]);
+    await pool.query(`UPDATE product_images SET is_primary=1 WHERE id=? AND product_id=?`, [parseInt(imageId), parseInt(id)]);
+    return res.status(200).json(successResponse('Primary image updated.', {}));
+  } catch (error) { next(error); }
 };
 
 module.exports = {
-  getCategories,
-  getProducts,
-  getProductById,
-  createProduct,
-  updateProduct,
-  toggleAvailability,
-  deleteProduct,
-  deleteProductImage,
-  setPrimaryImage,
-  getMyListings,
+  getCategories, getProducts, getMyListings, getProductById,
+  createProduct, updateProduct, toggleAvailability, deleteProduct, deleteProductImage, setPrimaryImage,
 };

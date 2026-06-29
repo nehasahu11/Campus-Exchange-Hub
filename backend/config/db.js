@@ -1,20 +1,20 @@
 const mysql = require('mysql2/promise');
 require('dotenv').config();
 
-// Create a connection pool — reuses connections instead of creating a new one per query
 const pool = mysql.createPool({
-  host:             process.env.DB_HOST,
-  port:             parseInt(process.env.DB_PORT) || 3306,
-  user:             process.env.DB_USER,
-  password:         process.env.DB_PASSWORD,
-  database:         process.env.DB_NAME,
+  host:               process.env.DB_HOST     || 'localhost',
+  port:               parseInt(process.env.DB_PORT) || 3306,
+  user:               process.env.DB_USER     || 'root',
+  password:           process.env.DB_PASSWORD || '',
+  database:           process.env.DB_NAME     || 'campus_exchange_hub',
   waitForConnections: true,
-  connectionLimit:  10,
-  queueLimit:       0,
-  timezone:         '+00:00',
+  connectionLimit:    10,
+  queueLimit:         0,
+  timezone:           '+00:00',
+  enableKeepAlive:    true,
+  keepAliveInitialDelay: 0,
 });
 
-// Called once at server startup to confirm the database is reachable
 const testConnection = async () => {
   try {
     const connection = await pool.getConnection();

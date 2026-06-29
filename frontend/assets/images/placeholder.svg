@@ -3,6 +3,5 @@
   <rect x="160" y="100" width="80" height="60" rx="6" fill="#cbd5e0"/>
   <circle cx="185" cy="118" r="10" fill="#a0aec0"/>
   <path d="M160 160 l50-40 30 24 20-16 40 32" fill="#a0aec0" opacity=".7"/>
-  <text x="200" y="210" text-anchor="middle" fill="#a0aec0"
-        font-family="Inter,sans-serif" font-size="13">No Image</text>
+  <text x="200" y="210" text-anchor="middle" fill="#a0aec0" font-family="Inter,sans-serif" font-size="13">No Image</text>
 </svg>

@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Product Detail — Campus Exchange Hub</title>
   <link rel="icon" href="/assets/images/logo.svg" type="image/svg+xml"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@600;700;800;900&display=swap" rel="stylesheet"/>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet"/>
@@ -15,8 +17,8 @@
 <body>
 <nav id="mainNavbar" class="navbar navbar-expand-lg fixed-top">
   <div class="container-xl">
-    <a class="navbar-brand" href="/"><img src="/assets/images/logo.svg" alt="Logo"/><span class="brand-text ms-2">Campus<span class="brand-accent">Exchange</span></span></a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navCollapse"><span class="navbar-toggler-icon"></span></button>
+    <a class="navbar-brand" href="/"><img src="/assets/images/logo.svg" alt="Logo"/><span class="brand-text">Campus<span class="brand-accent">Exchange</span></span></a>
+    <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navCollapse"><span class="navbar-toggler-icon"></span></button>
     <div class="collapse navbar-collapse" id="navCollapse">
       <ul class="navbar-nav me-auto ms-3 gap-1">
         <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
@@ -26,30 +28,113 @@
     </div>
   </div>
 </nav>
-<div class="container-xl section-pad-sm" id="productDetailContainer">
-  <div class="text-center py-5"><div class="spinner-border" style="color:var(--accent-500);"></div></div>
-</div>
-<div class="modal fade" id="reserveModal" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content"><div class="modal-header"><h5 class="modal-title">Reserve This Item</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body" id="reserveModalBody"></div></div>
+
+<div class="container-xl" style="padding-top:1.75rem;padding-bottom:3rem;">
+  <div id="productDetailContainer">
+    <div class="skeleton" style="height:14px;width:320px;border-radius:4px;margin-bottom:1.5rem;"></div>
+    <div class="row g-4">
+      <div class="col-lg-7"><div class="skeleton" style="height:480px;border-radius:var(--radius-xl);"></div></div>
+      <div class="col-lg-5">
+        <div class="skeleton" style="height:18px;width:60%;border-radius:4px;margin-bottom:.75rem;"></div>
+        <div class="skeleton" style="height:36px;width:80%;border-radius:4px;margin-bottom:.75rem;"></div>
+        <div class="skeleton" style="height:46px;width:40%;border-radius:8px;margin-bottom:1rem;"></div>
+        <div class="skeleton" style="height:14px;width:100%;border-radius:4px;margin-bottom:.5rem;"></div>
+        <div class="skeleton" style="height:14px;width:90%;border-radius:4px;margin-bottom:.5rem;"></div>
+        <div class="skeleton" style="height:48px;border-radius:10px;margin-bottom:.6rem;"></div>
+        <div class="skeleton" style="height:48px;border-radius:10px;margin-bottom:.6rem;"></div>
+        <div class="skeleton" style="height:110px;border-radius:14px;margin-top:.5rem;"></div>
+      </div>
+    </div>
   </div>
 </div>
-<div class="modal fade" id="reportModal" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content"><div class="modal-header"><h5 class="modal-title">Report this Listing</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body" id="reportModalBody"></div></div>
+
+<!-- Reserve Modal -->
+<div class="modal fade" id="reserveModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header" style="background:linear-gradient(135deg,var(--primary-900),var(--primary-800));">
+        <h5 class="modal-title" style="color:var(--accent-500);"><i class="bi bi-calendar-check me-2"></i>Reserve This Item</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="reserveModalBody">
+        <div class="text-center py-4"><div class="spinner-border spinner-border-sm" style="color:var(--accent-500);"></div></div>
+      </div>
+    </div>
   </div>
 </div>
-<footer id="mainFooter"><div class="footer-bottom"><div class="container-xl"><p class="mb-0" style="font-size:.78rem;color:rgba(255,255,255,.4);">© 2025 Campus Exchange Hub</p></div></div></footer>
+
+<!-- Report Modal -->
+<div class="modal fade" id="reportModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header" style="background:linear-gradient(135deg,#7f1d1d,#991b1b);">
+        <h5 class="modal-title" style="color:#fff;"><i class="bi bi-flag-fill me-2"></i>Report this Listing</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="reportModalBody">
+        <div class="text-center py-4"><div class="spinner-border spinner-border-sm" style="color:var(--accent-500);"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Image Zoom Modal -->
+<div class="modal fade" id="imageZoomModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
+    <div class="modal-content" style="background:rgba(0,0,0,.9);border:none;border-radius:var(--radius-xl);">
+      <div class="modal-body p-2 position-relative">
+        <button type="button" data-bs-dismiss="modal" style="position:absolute;top:.75rem;right:.75rem;z-index:10;background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1.1rem;">
+          <i class="bi bi-x-lg"></i>
+        </button>
+        <img id="zoomModalImage" src="" alt="Full size" style="width:100%;max-height:85vh;object-fit:contain;border-radius:var(--radius-lg);display:block;"/>
+        <button id="zoomPrev" onclick="zoomNavigate(-1)" style="position:absolute;left:1rem;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1.2rem;"><i class="bi bi-chevron-left"></i></button>
+        <button id="zoomNext" onclick="zoomNavigate(1)"  style="position:absolute;right:1rem;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1.2rem;"><i class="bi bi-chevron-right"></i></button>
+        <div id="zoomCounter" style="position:absolute;bottom:1rem;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.5);color:#fff;padding:.3rem .85rem;border-radius:var(--radius-full);font-size:var(--text-xs);"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer id="mainFooter">
+  <div class="footer-bottom">
+    <div class="container-xl d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <p class="mb-0" style="font-size:.78rem;">© 2025 Campus Exchange Hub</p>
+    </div>
+  </div>
+</footer>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/js/api.js"></script>
 <script src="/js/components.js"></script>
 <script src="/js/search.js"></script>
-<script src="/js/product-detail.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="/js/api.js"></script>
-<script src="/js/components.js"></script>
-<script src="/js/search.js"></script>
+<script src="/js/reviews.js"></script>
 <script src="/js/donations.js"></script>
 <script src="/js/product-detail.js"></script>
+<script>
+let _zoomImages = [], _zoomIndex = 0;
+window.openZoomModal = (images, startIndex = 0) => {
+  _zoomImages = images; _zoomIndex = startIndex; renderZoom();
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('imageZoomModal')).show();
+};
+window.zoomNavigate = (dir) => { _zoomIndex = (_zoomIndex + dir + _zoomImages.length) % _zoomImages.length; renderZoom(); };
+const renderZoom = () => {
+  const img = document.getElementById('zoomModalImage');
+  const cnt = document.getElementById('zoomCounter');
+  const prv = document.getElementById('zoomPrev');
+  const nxt = document.getElementById('zoomNext');
+  if (!img) return;
+  img.style.opacity = '0';
+  setTimeout(() => { img.src = _zoomImages[_zoomIndex]; img.style.opacity = '1'; img.style.transition = 'opacity .2s'; }, 80);
+  if (cnt) { cnt.textContent = `${_zoomIndex + 1} / ${_zoomImages.length}`; cnt.style.display = _zoomImages.length > 1 ? 'block' : 'none'; }
+  if (prv) prv.style.display = _zoomImages.length > 1 ? 'flex' : 'none';
+  if (nxt) nxt.style.display = _zoomImages.length > 1 ? 'flex' : 'none';
+};
+document.addEventListener('keydown', (e) => {
+  const m = document.getElementById('imageZoomModal');
+  if (!m || !m.classList.contains('show')) return;
+  if (e.key === 'ArrowLeft')  zoomNavigate(-1);
+  if (e.key === 'ArrowRight') zoomNavigate(1);
+});
+</script>
 </body>
 </html>

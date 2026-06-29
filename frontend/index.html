@@ -4,7 +4,7 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Campus Exchange Hub — Reuse. Share. Save. Learn.</title>
-  <meta name="description" content="The smart student marketplace for buying, selling, renting, exchanging and donating resources on campus."/>
+  <meta name="description" content="The smart student marketplace. Buy, sell, rent, exchange and donate resources with your campus community."/>
   <link rel="icon" href="/assets/images/logo.svg" type="image/svg+xml"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -16,6 +16,7 @@
 </head>
 <body>
 
+<!-- NAVBAR -->
 <nav id="mainNavbar" class="navbar navbar-expand-lg fixed-top">
   <div class="container-xl">
     <a class="navbar-brand" href="/">
@@ -32,12 +33,18 @@
         <li class="nav-item"><a class="nav-link" href="/pages/products.html?type=donate">Free Items</a></li>
         <li class="nav-item"><a class="nav-link" href="/pages/sell.html">Post Listing</a></li>
       </ul>
+      <form class="d-flex me-3 d-none d-lg-flex" style="width:260px;">
+        <div class="input-group input-group-sm">
+          <input type="search" class="form-control" placeholder="Search listings…" style="border-radius:var(--radius-full) 0 0 var(--radius-full);background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#fff;"/>
+          <button class="btn" type="submit" style="background:var(--accent-500);border:none;border-radius:0 var(--radius-full) var(--radius-full) 0;"><i class="bi bi-search" style="color:var(--primary-900);"></i></button>
+        </div>
+      </form>
       <div id="navbarAuth"></div>
     </div>
   </div>
 </nav>
 
-<!-- Hero -->
+<!-- HERO -->
 <section class="hero-section">
   <div class="hero-bg-shapes">
     <div class="hero-shape hero-shape-1"></div>
@@ -47,45 +54,35 @@
   <div class="container-xl">
     <div class="row align-items-center">
       <div class="col-lg-6">
-        <span class="hero-label"><i class="bi bi-mortarboard-fill me-1"></i>For Students, By Students</span>
-        <h1 class="hero-title">The Smarter Way to <span class="hero-accent">Trade on Campus</span></h1>
-        <p class="hero-subtitle">Buy, sell, rent, exchange and donate resources with your fellow students. Save money. Reduce waste. Build community.</p>
+        <span class="hero-label">🎓 Built for campus students</span>
+        <h1 class="hero-title">
+          Campus Exchange <span class="hero-accent">Hub</span>
+        </h1>
+        <p class="hero-subtitle">
+          Buy, sell, rent, exchange and donate resources with your campus community. Zero fees. Pay at pickup.
+        </p>
         <div class="hero-actions">
-          <a href="/pages/products.html" class="btn btn-accent btn-lg"><i class="bi bi-grid-fill me-2"></i>Browse Listings</a>
-          <a href="/pages/register.html" class="btn btn-outline-accent btn-lg">Join Free</a>
+          <a href="/pages/products.html" class="btn btn-accent btn-lg">
+            <i class="bi bi-grid me-2"></i>Browse Listings
+          </a>
+          <a href="/pages/sell.html" class="btn btn-outline-accent btn-lg">
+            <i class="bi bi-plus-circle me-2"></i>Post an Item
+          </a>
         </div>
         <div class="hero-stats">
-          <div><span class="hero-stat-number">500+</span><span class="hero-stat-label">Active Listings</span></div>
-          <div class="hero-stat-divider"></div>
-          <div><span class="hero-stat-number">1,200+</span><span class="hero-stat-label">Students</span></div>
-          <div class="hero-stat-divider"></div>
-          <div><span class="hero-stat-number">₹0</span><span class="hero-stat-label">Platform Fee</span></div>
-        </div>
-      </div>
-      <div class="col-lg-6 d-none d-lg-block">
-        <div class="hero-cards-mockup">
-          <div class="mockup-card mockup-card-1">
-            <div class="mockup-card-img electronics"></div>
-            <div class="mockup-card-body">
-              <span class="badge badge-sell" style="font-size:.6rem;">For Sale</span>
-              <p class="mockup-title">HP Laptop 15s – Intel i5</p>
-              <p class="mockup-price">₹28,000 <span>negotiable</span></p>
-              <div class="mockup-seller"><div class="mockup-avatar"></div><span>Arjun M.</span></div>
-            </div>
+          <div>
+            <span class="hero-stat-number">4</span>
+            <span class="hero-stat-label">Listing Modes</span>
           </div>
-          <div class="mockup-card mockup-card-3">
-            <span class="badge badge-donate" style="font-size:.6rem;">Free</span>
-            <p class="mockup-title" style="font-size:.7rem;margin:.4rem 0;">Mattress — Pick up only</p>
-            <i class="bi bi-heart-fill" style="color:#f43f5e;font-size:.9rem;"></i>
+          <div class="hero-stat-divider"></div>
+          <div>
+            <span class="hero-stat-number">0%</span>
+            <span class="hero-stat-label">Platform Fees</span>
           </div>
-          <div class="mockup-card mockup-card-2">
-            <div class="mockup-card-img" style="background:linear-gradient(135deg,#fef9c3,#fce7f3);"></div>
-            <div class="mockup-card-body">
-              <span class="badge badge-rent" style="font-size:.6rem;">For Rent</span>
-              <p class="mockup-title">Yamaha Guitar + bag</p>
-              <p class="mockup-price">₹300<span>/month</span></p>
-              <div class="mockup-seller"><div class="mockup-avatar" style="background:var(--primary-700);"></div><span>Rohan V.</span></div>
-            </div>
+          <div class="hero-stat-divider"></div>
+          <div>
+            <span class="hero-stat-number">Free</span>
+            <span class="hero-stat-label">To Use</span>
           </div>
         </div>
       </div>
@@ -93,98 +90,110 @@
   </div>
 </section>
 
-<!-- Categories -->
+<!-- HOW IT WORKS -->
 <section class="section-pad" style="background:#fff;">
   <div class="container-xl">
     <div class="text-center mb-5">
-      <span class="section-label">What are you looking for?</span>
-      <h2 class="section-title">Browse by Category</h2>
-    </div>
-    <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 g-3" id="categoriesGrid"></div>
-  </div>
-</section>
-
-<!-- Listing Types -->
-<section class="section-pad">
-  <div class="container-xl">
-    <div class="text-center mb-5">
-      <span class="section-label">Flexible Choices</span>
-      <h2 class="section-title">How Would You Like to Share?</h2>
-    </div>
-    <div class="row g-3">
-      <div class="col-6 col-md-3"><a href="/pages/products.html?type=sell" class="listing-type-card listing-sell d-block"><span class="lt-icon"><i class="bi bi-tag-fill"></i></span><h5>Buy & Sell</h5><p>List items for sale or find what you need at student-friendly prices.</p></a></div>
-      <div class="col-6 col-md-3"><a href="/pages/products.html?type=rent" class="listing-type-card listing-rent d-block"><span class="lt-icon"><i class="bi bi-clock-fill"></i></span><h5>Rent</h5><p>Borrow items for a semester and return them. Save money on temporary needs.</p></a></div>
-      <div class="col-6 col-md-3"><a href="/pages/products.html?type=exchange" class="listing-type-card listing-exchange d-block"><span class="lt-icon"><i class="bi bi-arrow-left-right"></i></span><h5>Exchange</h5><p>Trade what you have for what you need. No money involved.</p></a></div>
-      <div class="col-6 col-md-3"><a href="/pages/products.html?type=donate" class="listing-type-card listing-donate d-block"><span class="lt-icon"><i class="bi bi-gift-fill"></i></span><h5>Donate</h5><p>Give away items you no longer need. Help a fellow student for free.</p></a></div>
-    </div>
-  </div>
-</section>
-
-<!-- How It Works -->
-<section class="section-pad" style="background:#fff;">
-  <div class="container-xl">
-    <div class="text-center mb-5">
-      <span class="section-label">Simple & Safe</span>
+      <span class="section-label">Simple Process</span>
       <h2 class="section-title">How It Works</h2>
+      <p class="section-subtitle">Get started in minutes</p>
+    </div>
+    <div class="row g-4">
+      <div class="col-md-3"><div class="how-card"><span class="how-step">01</span><div class="how-icon"><i class="bi bi-person-plus-fill"></i></div><h5>Create Account</h5><p>Sign up with your student email and college ID in under 2 minutes.</p></div></div>
+      <div class="col-md-3"><div class="how-card"><span class="how-step">02</span><div class="how-icon"><i class="bi bi-camera-fill"></i></div><h5>Post Your Listing</h5><p>Upload photos, set your price (or free for donations), and go live instantly.</p></div></div>
+      <div class="col-md-3"><div class="how-card"><span class="how-step">03</span><div class="how-icon"><i class="bi bi-chat-dots-fill"></i></div><h5>Connect & Chat</h5><p>Message interested buyers or sellers to finalize details and arrange pickup.</p></div></div>
+      <div class="col-md-3"><div class="how-card"><span class="how-step">04</span><div class="how-icon"><i class="bi bi-handshake-fill"></i></div><h5>Meet & Exchange</h5><p>Meet on campus, pay cash at pickup. No online transactions, no hidden fees.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- LISTING TYPES -->
+<section class="section-pad" style="background:var(--gray-50);">
+  <div class="container-xl">
+    <div class="text-center mb-5">
+      <span class="section-label">4 Ways to Trade</span>
+      <h2 class="section-title">Choose Your Mode</h2>
     </div>
     <div class="row g-3">
-      <div class="col-md-3"><div class="how-card"><span class="how-step">1</span><div class="how-icon"><i class="bi bi-person-plus-fill"></i></div><h5>Create Account</h5><p>Sign up with your student email and college details in under 2 minutes.</p></div></div>
-      <div class="col-md-3"><div class="how-card"><span class="how-step">2</span><div class="how-icon"><i class="bi bi-camera-fill"></i></div><h5>Post a Listing</h5><p>Add photos, set your price and choose your listing type.</p></div></div>
-      <div class="col-md-3"><div class="how-card"><span class="how-step">3</span><div class="how-icon"><i class="bi bi-chat-dots-fill"></i></div><h5>Chat & Reserve</h5><p>Interested students message you directly. Confirm a pickup time and location.</p></div></div>
-      <div class="col-md-3"><div class="how-card"><span class="how-step">4</span><div class="how-icon"><i class="bi bi-bag-check-fill"></i></div><h5>Meet & Pay</h5><p>Meet on campus, hand over the item and collect cash. No platform fees.</p></div></div>
+      <div class="col-sm-6 col-lg-3">
+        <a href="/pages/products.html?type=sell" class="listing-type-card listing-sell">
+          <span class="lt-icon">💰</span>
+          <h5>Buy & Sell</h5>
+          <p>Sell your used items or find great deals on textbooks, electronics and more at student prices.</p>
+        </a>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <a href="/pages/products.html?type=rent" class="listing-type-card listing-rent">
+          <span class="lt-icon">⏰</span>
+          <h5>Rent</h5>
+          <p>Rent items you only need temporarily — lab equipment, cameras, instruments and more.</p>
+        </a>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <a href="/pages/products.html?type=exchange" class="listing-type-card listing-exchange">
+          <span class="lt-icon">🔄</span>
+          <h5>Exchange</h5>
+          <p>Trade what you have for what you need. Swap books, gadgets or equipment with other students.</p>
+        </a>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <a href="/pages/products.html?type=donate" class="listing-type-card listing-donate">
+          <span class="lt-icon">🎁</span>
+          <h5>Donate</h5>
+          <p>Give away items you no longer need and help fellow students in your campus community.</p>
+        </a>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- Why Us -->
-<section class="section-pad">
-  <div class="container-xl">
-    <div class="row align-items-center g-4">
-      <div class="col-lg-5">
-        <span class="section-label">Why Campus Exchange Hub?</span>
-        <h2 class="section-title">Built for Student Life</h2>
-        <p class="section-subtitle mb-4">Everything you need to trade resources safely within your campus community.</p>
-      </div>
-      <div class="col-lg-7">
-        <div class="row g-3">
-          <div class="col-6"><div class="why-card"><div class="why-icon"><i class="bi bi-shield-check-fill"></i></div><h6>Verified Students</h6><p>Every user registers with a student ID. You know exactly who you're dealing with.</p></div></div>
-          <div class="col-6"><div class="why-card"><div class="why-icon"><i class="bi bi-cash-coin"></i></div><h6>Zero Platform Fee</h6><p>Pay at pickup means no payment gateway, no cuts. You keep 100% of your sale.</p></div></div>
-          <div class="col-6"><div class="why-card"><div class="why-icon"><i class="bi bi-geo-alt-fill"></i></div><h6>On-Campus Pickup</h6><p>Agree on a familiar campus spot. Safe, convenient, no shipping needed.</p></div></div>
-          <div class="col-6"><div class="why-card"><div class="why-icon"><i class="bi bi-star-fill"></i></div><h6>Ratings & Reviews</h6><p>Transparent seller ratings build trust in the community over time.</p></div></div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- Recent Listings -->
+<!-- FEATURED LISTINGS -->
 <section class="section-pad" style="background:#fff;">
   <div class="container-xl">
-    <div class="d-flex justify-content-between align-items-end mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
       <div>
-        <span class="section-label">Latest Additions</span>
+        <span class="section-label">Latest</span>
         <h2 class="section-title mb-0">Recent Listings</h2>
       </div>
-      <a href="/pages/products.html" class="btn btn-outline-primary btn-sm">View All <i class="bi bi-arrow-right ms-1"></i></a>
+      <a href="/pages/products.html" class="btn btn-outline-primary btn-sm"><i class="bi bi-grid me-1"></i>View All</a>
     </div>
-    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3" id="recentListings"></div>
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3" id="featuredListings">
+      ${Array(8).fill(0).map(() => `<div class="col"><div class="skeleton-card"><div class="skeleton skeleton-img"></div><div style="padding:.9rem 1rem;"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line medium" style="margin-top:6px;"></div><div class="skeleton skeleton-line full" style="margin-top:6px;"></div></div></div></div>`).join('')}
+    </div>
+  </div>
+</section>
+
+<!-- WHY US -->
+<section class="section-pad" style="background:var(--gray-50);">
+  <div class="container-xl">
+    <div class="text-center mb-5">
+      <span class="section-label">Why Choose Us</span>
+      <h2 class="section-title">Built for Students</h2>
+    </div>
+    <div class="row g-3">
+      <div class="col-md-4"><div class="why-card"><div class="why-icon"><i class="bi bi-shield-check-fill"></i></div><h6>Safe & Verified</h6><p>All users are verified students. Campus-only trading keeps everything local and trustworthy.</p></div></div>
+      <div class="col-md-4"><div class="why-card"><div class="why-icon"><i class="bi bi-cash-coin"></i></div><h6>Zero Fees</h6><p>No platform commission. No online payment gateway. 100% of the price goes to the seller.</p></div></div>
+      <div class="col-md-4"><div class="why-card"><div class="why-icon"><i class="bi bi-lightning-fill"></i></div><h6>Fast & Easy</h6><p>Post a listing in under 2 minutes. Chat directly with buyers. Meet and exchange on campus.</p></div></div>
+      <div class="col-md-4"><div class="why-card"><div class="why-icon"><i class="bi bi-recycle"></i></div><h6>Sustainable</h6><p>Reduce waste by giving useful items a second life instead of letting them go to landfill.</p></div></div>
+      <div class="col-md-4"><div class="why-card"><div class="why-icon"><i class="bi bi-chat-dots-fill"></i></div><h6>Real-time Chat</h6><p>Built-in messaging system keeps all conversations in one place. No sharing personal numbers.</p></div></div>
+      <div class="col-md-4"><div class="why-card"><div class="why-icon"><i class="bi bi-star-fill"></i></div><h6>Trusted Reviews</h6><p>Star ratings and reviews build trust. Only buyers who completed a transaction can review.</p></div></div>
+    </div>
   </div>
 </section>
 
 <!-- CTA -->
 <section class="cta-section text-center">
-  <div class="container-xl" style="position:relative;z-index:1;">
-    <span class="section-label" style="color:var(--accent-400);">Ready to Start?</span>
-    <h2 class="cta-title">Join Thousands of Smart Students</h2>
-    <p class="cta-subtitle">Create your free account and start saving money today.</p>
+  <div class="container-xl" style="position:relative;">
+    <h2 class="cta-title">Ready to Start Trading?</h2>
+    <p class="cta-subtitle">Join hundreds of students already buying, selling and sharing on campus.</p>
     <div class="d-flex gap-3 justify-content-center flex-wrap">
-      <a href="/pages/register.html" class="btn btn-accent btn-lg px-5">Create Free Account</a>
-      <a href="/pages/products.html" class="btn btn-outline-accent btn-lg px-5">Browse Listings</a>
+      <a href="/pages/register.html" class="btn btn-accent btn-xl"><i class="bi bi-person-plus me-2"></i>Create Free Account</a>
+      <a href="/pages/products.html" class="btn btn-outline-accent btn-xl"><i class="bi bi-grid me-2"></i>Browse Listings</a>
     </div>
   </div>
 </section>
 
-<!-- Footer -->
+<!-- FOOTER -->
 <footer id="mainFooter">
   <div class="container-xl">
     <div class="row g-4">
@@ -193,8 +202,8 @@
           <img src="/assets/images/logo.svg" alt="Logo" style="height:32px;"/>
           <span class="brand-text ms-2">Campus<span class="brand-accent">Exchange</span></span>
         </div>
-        <p class="footer-tagline">The smart student marketplace. Buy, sell, rent, exchange and donate resources with your campus community.</p>
-        <div class="social-links mt-3">
+        <p class="footer-tagline">The smart student marketplace. Reuse, share, save and learn together.</p>
+        <div class="social-links">
           <a href="#" class="social-link"><i class="bi bi-twitter-x"></i></a>
           <a href="#" class="social-link"><i class="bi bi-instagram"></i></a>
           <a href="#" class="social-link"><i class="bi bi-linkedin"></i></a>
@@ -203,7 +212,7 @@
       <div class="col-lg-2 col-md-3 col-6">
         <h6 class="footer-heading">Marketplace</h6>
         <ul class="footer-links">
-          <li><a href="/pages/products.html?type=sell">Buy & Sell</a></li>
+          <li><a href="/pages/products.html?type=sell">Buy &amp; Sell</a></li>
           <li><a href="/pages/products.html?type=rent">Rent Items</a></li>
           <li><a href="/pages/products.html?type=exchange">Exchange</a></li>
           <li><a href="/pages/products.html?type=donate">Free Items</a></li>
@@ -223,7 +232,7 @@
         <ul class="footer-links">
           <li><a href="#">How It Works</a></li>
           <li><a href="#">Safety Tips</a></li>
-          <li><a href="/pages/reports.html">Report an Issue</a></li>
+          <li><a href="/pages/reports.html">Report Issue</a></li>
         </ul>
       </div>
     </div>
@@ -241,45 +250,26 @@
 <script src="/js/components.js"></script>
 <script src="/js/search.js"></script>
 <script>
-  // Categories
-  const categories = [
-    {name:'Books',       icon:'bi-book',              slug:'books-study-materials'},
-    {name:'Electronics', icon:'bi-laptop',            slug:'electronics'},
-    {name:'Clothing',    icon:'bi-bag',               slug:'clothing-accessories'},
-    {name:'Furniture',   icon:'bi-house',             slug:'furniture'},
-    {name:'Sports',      icon:'bi-bicycle',           slug:'sports-fitness'},
-    {name:'Stationery',  icon:'bi-pencil',            slug:'stationery'},
-    {name:'Music',       icon:'bi-music-note-beamed', slug:'musical-instruments'},
-    {name:'Lab',         icon:'bi-eyedropper',        slug:'lab-equipment'},
-    {name:'Art',         icon:'bi-palette',           slug:'art-supplies'},
-    {name:'Hostel',      icon:'bi-box-seam',          slug:'hostel-essentials'},
-  ];
-  const catGrid = document.getElementById('categoriesGrid');
-  catGrid.innerHTML = categories.map(c => `
-    <div class="col">
-      <a href="/pages/products.html?category=${c.slug}" class="cat-card">
-        <div class="cat-icon"><i class="bi ${c.icon}"></i></div>
-        <span class="cat-name">${c.name}</span>
-      </a>
-    </div>
-  `).join('');
-
-  // Recent listings
-  const recentContainer = document.getElementById('recentListings');
-  window.renderSkeletonGrid(recentContainer, 8);
-  (async () => {
+  // Load featured listings
+  document.addEventListener('DOMContentLoaded', async () => {
+    const grid = document.getElementById('featuredListings');
     try {
-      const data = await API.get('/products?limit=8&page=1');
-      const products = data?.data?.products || [];
+      const res      = await API.get('/products?limit=8&sort=newest');
+      const products = res?.data?.products || [];
       if (products.length === 0) {
-        recentContainer.innerHTML = `<div class="col-12"><div class="empty-state"><i class="bi bi-box empty-state-icon"></i><h5>No listings yet</h5><p>Be the first to post!</p></div></div>`;
+        grid.innerHTML = `<div class="col-12"><div class="empty-state"><i class="bi bi-box-seam empty-state-icon"></i><h5>No listings yet</h5><p>Be the first to post a listing!</p><a href="/pages/sell.html" class="btn btn-accent btn-sm">Post Now</a></div></div>`;
         return;
       }
-      recentContainer.innerHTML = products.map(p => `<div class="col">${window.productCardHTML(p)}</div>`).join('');
+      grid.innerHTML = products.map(p => `<div class="col">${window.productCardHTML(p)}</div>`).join('');
     } catch {
-      recentContainer.innerHTML = `<div class="col-12 text-center py-4" style="color:var(--gray-400);font-size:.9rem;">Could not load listings.</div>`;
+      grid.innerHTML = `<div class="col-12"><div class="empty-state"><i class="bi bi-exclamation-circle empty-state-icon"></i><h5>Could not load listings</h5><a href="/pages/products.html" class="btn btn-primary btn-sm">Browse All</a></div></div>`;
     }
-  })();
+  });
+
+  // Navbar scroll effect
+  window.addEventListener('scroll', () => {
+    document.getElementById('mainNavbar')?.classList.toggle('scrolled', window.scrollY > 50);
+  });
 </script>
 </body>
 </html>

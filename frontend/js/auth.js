@@ -1,485 +1,279 @@
-/* ═══════════════════════════════════════════════════════════
-   Campus Exchange Hub — Auth Module
-   Handles: Register, Login, Forgot Password, OTP Verify,
-            Reset Password, Password Strength, OTP Inputs
-═══════════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  const path = window.location.pathname;
+  if (path.includes('login.html'))            initLogin();
+  else if (path.includes('register.html'))    initRegister();
+  else if (path.includes('forgot-password'))  initForgotPassword();
+  else if (path.includes('reset-password'))   initResetPassword();
+});
 
-/* ── Utility: Show inline alert inside auth cards ────────── */
-const showAuthAlert = (type, message) => {
-  const el = document.getElementById('authAlert');
-  if (!el) return;
-  el.className = `auth-alert auth-alert-${type} show`;
-  el.textContent = message;
-  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-};
-
-const hideAuthAlert = () => {
-  const el = document.getElementById('authAlert');
-  if (el) el.className = 'auth-alert';
-};
-
-/* ── Utility: Toggle submit button loading state ─────────── */
-const setLoading = (btnId, spinnerId, textId, isLoading, defaultText) => {
-  const btn     = document.getElementById(btnId);
-  const spinner = document.getElementById(spinnerId);
-  const text    = document.getElementById(textId);
-  if (!btn) return;
-  btn.disabled = isLoading;
-  if (spinner) spinner.classList.toggle('d-none', !isLoading);
-  if (text)    text.textContent = isLoading ? 'Please wait...' : defaultText;
-};
-
-/* ── Password Strength Meter ──────────────────────────────── */
-const initPasswordStrength = (inputId, barId, labelId) => {
-  const input = document.getElementById(inputId);
-  const bar   = document.getElementById(barId);
-  const label = document.getElementById(labelId);
-  if (!input || !bar || !label) return;
-
-  input.addEventListener('input', () => {
-    const val = input.value;
-    let score = 0;
-    if (val.length >= 8)              score++;
-    if (/[A-Z]/.test(val))           score++;
-    if (/[a-z]/.test(val))           score++;
-    if (/\d/.test(val))              score++;
-    if (/[@$!%*?&]/.test(val))       score++;
-
-    bar.className = 'strength-fill';
-    if (val.length === 0) {
-      bar.style.width = '0';
-      label.textContent = '';
-    } else if (score <= 2) {
-      bar.classList.add('weak');
-      label.textContent = 'Weak password';
-      label.style.color = 'var(--color-error)';
-    } else if (score <= 3) {
-      bar.classList.add('medium');
-      label.textContent = 'Medium strength';
-      label.style.color = 'var(--color-warning)';
-    } else {
-      bar.classList.add('strong');
-      label.textContent = 'Strong password';
-      label.style.color = 'var(--color-success)';
-    }
-  });
-};
-
-/* ── OTP Input Box Builder ────────────────────────────────── */
-const buildOTPInputs = (containerId) => {
-  const container = document.getElementById(containerId);
-  if (!container) return;
-
-  container.innerHTML = '';
-  for (let i = 0; i < 6; i++) {
-    const input = document.createElement('input');
-    input.type        = 'text';
-    input.maxLength   = 1;
-    input.inputMode   = 'numeric';
-    input.pattern     = '[0-9]';
-    input.className   = 'otp-input';
-    input.dataset.idx = i;
-    input.autocomplete = 'off';
-    container.appendChild(input);
-  }
-
-  // Handle input navigation
-  container.addEventListener('input', (e) => {
-    const el  = e.target;
-    const idx = parseInt(el.dataset.idx);
-    if (!/^\d$/.test(el.value)) { el.value = ''; return; }
-    el.classList.add('filled');
-    const next = container.querySelector(`[data-idx="${idx + 1}"]`);
-    if (next) next.focus();
-  });
-
-  container.addEventListener('keydown', (e) => {
-    const el  = e.target;
-    const idx = parseInt(el.dataset.idx);
-    if (e.key === 'Backspace' && !el.value) {
-      const prev = container.querySelector(`[data-idx="${idx - 1}"]`);
-      if (prev) { prev.value = ''; prev.classList.remove('filled'); prev.focus(); }
-    }
-  });
-
-  // Handle paste
-  container.addEventListener('paste', (e) => {
-    e.preventDefault();
-    const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
-    const inputs = container.querySelectorAll('.otp-input');
-    pasted.split('').forEach((char, i) => {
-      if (inputs[i]) { inputs[i].value = char; inputs[i].classList.add('filled'); }
-    });
-    const last = container.querySelector(`[data-idx="${pasted.length - 1}"]`);
-    if (last) last.focus();
-  });
-
-  container.querySelector('.otp-input')?.focus();
-};
-
-const getOTPValue = (containerId) => {
-  const inputs = document.querySelectorAll(`#${containerId} .otp-input`);
-  return Array.from(inputs).map(i => i.value).join('');
-};
-
-/* ── OTP Countdown Timer ──────────────────────────────────── */
-const startOTPTimer = (displayId, resendBtnId, durationSeconds = 900) => {
-  const display   = document.getElementById(displayId);
-  const resendBtn = document.getElementById(resendBtnId);
-  let remaining   = durationSeconds;
-
-  const interval = setInterval(() => {
-    const m = Math.floor(remaining / 60);
-    const s = remaining % 60;
-    if (display) display.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-    remaining--;
-    if (remaining < 0) {
-      clearInterval(interval);
-      if (display)   display.textContent  = '00:00';
-      if (resendBtn) resendBtn.disabled   = false;
-    }
-  }, 1000);
-
-  return interval;
-};
-
-/* ═══════════════════════════════════════════════════════════
-   REGISTRATION
-═══════════════════════════════════════════════════════════ */
-const initRegister = () => {
-  const form = document.getElementById('registerForm');
-  if (!form) return;
-
-  API.requireGuest();
-
-  // Password strength meter
-  initPasswordStrength('regPassword', 'strengthBar', 'strengthLabel');
-
-  // Confirm password match indicator
-  const confirmInput = document.getElementById('regConfirm');
-  const passInput    = document.getElementById('regPassword');
-  if (confirmInput && passInput) {
-    confirmInput.addEventListener('input', () => {
-      if (confirmInput.value && confirmInput.value !== passInput.value) {
-        confirmInput.style.borderColor = 'var(--color-error)';
-      } else {
-        confirmInput.style.borderColor = '';
-      }
-    });
-  }
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    hideAuthAlert();
-
-    const name            = document.getElementById('regName')?.value.trim();
-    const email           = document.getElementById('regEmail')?.value.trim();
-    const student_id      = document.getElementById('regStudentId')?.value.trim();
-    const college         = document.getElementById('regCollege')?.value.trim();
-    const phone           = document.getElementById('regPhone')?.value.trim();
-    const password        = document.getElementById('regPassword')?.value;
-    const confirm_password = document.getElementById('regConfirm')?.value;
-    const agreeTerms      = document.getElementById('agreeTerms')?.checked;
-
-    // ── Client-side validation ──
-    if (!name || !email || !student_id || !college || !password || !confirm_password) {
-      return showAuthAlert('error', 'Please fill in all required fields.');
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return showAuthAlert('error', 'Please enter a valid email address.');
-    }
-
-    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/.test(password)) {
-      return showAuthAlert('error', 'Password must be at least 8 characters with uppercase, lowercase, number, and special character.');
-    }
-
-    if (password !== confirm_password) {
-      return showAuthAlert('error', 'Passwords do not match.');
-    }
-
-    if (!agreeTerms) {
-      return showAuthAlert('error', 'You must agree to the Terms of Service to continue.');
-    }
-
-    setLoading('registerBtn', 'registerSpinner', 'registerBtnText', true, 'Create Account');
-
-    try {
-      const data = await API.post('/auth/register', {
-        name, email, student_id, college, password, confirm_password,
-        phone: phone || undefined,
-      });
-
-      API.setAuth(data.data.token, data.data.user);
-
-      showAuthAlert('success', 'Account created! Redirecting to your dashboard...');
-      setTimeout(() => window.location.href = '/pages/dashboard.html', 1200);
-
-    } catch (err) {
-      showAuthAlert('error', err.message || 'Registration failed. Please try again.');
-    } finally {
-      setLoading('registerBtn', 'registerSpinner', 'registerBtnText', false, 'Create Account');
-    }
-  });
-};
-
-/* ═══════════════════════════════════════════════════════════
-   LOGIN
-═══════════════════════════════════════════════════════════ */
+/* ── LOGIN ─────────────────────────────────────────────── */
 const initLogin = () => {
+  API.requireGuest();
   const form = document.getElementById('loginForm');
   if (!form) return;
 
-  API.requireGuest();
-
-  // Pre-fill email if redirected from register
-  const params = new URLSearchParams(window.location.search);
-  const prefill = params.get('email');
-  if (prefill) {
-    const emailInput = document.getElementById('loginEmail');
-    if (emailInput) emailInput.value = prefill;
-  }
+  document.getElementById('toggleLoginPwd')?.addEventListener('click', function () {
+    const input = document.getElementById('loginPassword');
+    if (!input) return;
+    input.type = input.type === 'password' ? 'text' : 'password';
+    this.querySelector('i').className = input.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    hideAuthAlert();
-
     const email    = document.getElementById('loginEmail')?.value.trim();
     const password = document.getElementById('loginPassword')?.value;
+    const alertEl  = document.getElementById('authAlert');
+    const btn      = document.getElementById('loginBtn');
+    const txt      = document.getElementById('loginBtnText');
+    const spn      = document.getElementById('loginSpinner');
 
-    if (!email || !password) {
-      return showAuthAlert('error', 'Please enter your email and password.');
-    }
+    const showErr = (msg) => { if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=msg; } };
 
-    setLoading('loginBtn', 'loginSpinner', 'loginBtnText', true, 'Log In');
+    if (!email || !password) return showErr('Please enter your email and password.');
+
+    if (btn) btn.disabled = true;
+    if (spn) spn.classList.remove('d-none');
+    if (txt) txt.textContent = 'Logging in…';
 
     try {
-      const data = await API.post('/auth/login', { email, password });
-
-      API.setAuth(data.data.token, data.data.user);
-
-      // Redirect to the page the user was trying to access, or dashboard
-      const redirect = params.get('redirect');
-      const destination = redirect ? decodeURIComponent(redirect) : '/pages/dashboard.html';
-
-      showAuthAlert('success', `Welcome back, ${data.data.user.name.split(' ')[0]}! Redirecting...`);
-      setTimeout(() => window.location.href = destination, 900);
-
+      const res = await API.post('/auth/login', { email, password });
+      API.setAuth(res.data.token, res.data.user);
+      const redirect = new URLSearchParams(window.location.search).get('redirect');
+      window.location.href = redirect ? decodeURIComponent(redirect) : '/pages/dashboard.html';
     } catch (err) {
-      showAuthAlert('error', err.message || 'Login failed. Please check your credentials.');
-    } finally {
-      setLoading('loginBtn', 'loginSpinner', 'loginBtnText', false, 'Log In');
+      showErr(err.message || 'Login failed. Please try again.');
+      if (btn) btn.disabled = false;
+      if (spn) spn.classList.add('d-none');
+      if (txt) txt.innerHTML = '<i class="bi bi-box-arrow-in-right me-2"></i>Log In';
     }
   });
 };
 
-/* ═══════════════════════════════════════════════════════════
-   FORGOT PASSWORD
-═══════════════════════════════════════════════════════════ */
+/* ── REGISTER ──────────────────────────────────────────── */
+const initRegister = () => {
+  API.requireGuest();
+  const form = document.getElementById('registerForm');
+  if (!form) return;
+
+  const pwdInput  = document.getElementById('regPassword');
+  const barEl     = document.getElementById('strengthBar');
+  const labelEl   = document.getElementById('strengthLabel');
+
+  if (pwdInput && barEl) {
+    pwdInput.addEventListener('input', () => {
+      const len = pwdInput.value.length;
+      let cls = '', txt = '';
+      if (len === 0)     { cls = '';       txt = ''; }
+      else if (len < 6)  { cls = 'weak';   txt = 'Too short'; }
+      else if (len < 10) { cls = 'medium'; txt = 'Good'; }
+      else               { cls = 'strong'; txt = 'Strong'; }
+      barEl.className = `strength-fill ${cls}`;
+      if (labelEl) { labelEl.textContent = txt; labelEl.style.color = cls === 'weak' ? 'var(--color-error)' : cls === 'medium' ? 'var(--color-warning)' : 'var(--color-success)'; }
+    });
+  }
+
+  document.getElementById('toggleRegPwd')?.addEventListener('click', function () {
+    const inp = document.getElementById('regPassword');
+    if (!inp) return;
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    this.querySelector('i').className = inp.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name      = document.getElementById('regName')?.value.trim();
+    const college   = document.getElementById('regCollege')?.value.trim();
+    const studentId = document.getElementById('regStudentId')?.value.trim();
+    const phone     = document.getElementById('regPhone')?.value.trim();
+    const email     = document.getElementById('regEmail')?.value.trim();
+    const password  = document.getElementById('regPassword')?.value;
+    const confirm   = document.getElementById('regConfirm')?.value;
+    const terms     = document.getElementById('agreeTerms')?.checked;
+
+    const alertEl = document.getElementById('authAlert');
+    const showErr = (msg) => { if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=msg; } };
+
+    if (!name || !college || !studentId || !email || !password) return showErr('Please fill in all required fields.');
+    if (password.length < 8)      return showErr('Password must be at least 8 characters.');
+    if (password !== confirm)      return showErr('Passwords do not match.');
+    if (!terms)                    return showErr('Please agree to the terms and conditions.');
+
+    const btn = document.getElementById('registerBtn');
+    const txt = document.getElementById('registerBtnText');
+    const spn = document.getElementById('registerSpinner');
+    if (btn) btn.disabled = true;
+    if (spn) spn.classList.remove('d-none');
+    if (txt) txt.textContent = 'Creating account…';
+
+    try {
+      const res = await API.post('/auth/register', { name, email, password, student_id: studentId, college, phone: phone || null });
+      API.setAuth(res.data.token, res.data.user);
+      window.location.href = '/pages/dashboard.html';
+    } catch (err) {
+      showErr(err.message || 'Registration failed. Please try again.');
+      if (btn) btn.disabled = false;
+      if (spn) spn.classList.add('d-none');
+      if (txt) txt.innerHTML = '<i class="bi bi-person-plus me-2"></i>Create Account';
+    }
+  });
+};
+
+/* ── FORGOT PASSWORD ───────────────────────────────────── */
 const initForgotPassword = () => {
   const form = document.getElementById('forgotForm');
   if (!form) return;
 
-  // State held in module scope for the OTP step
-  let storedUserId  = null;
-  let timerInterval = null;
-
-  // Build the 6-box OTP input on page load
-  buildOTPInputs('otpInputs');
-
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    hideAuthAlert();
+    const email   = document.getElementById('forgotEmail')?.value.trim();
+    const alertEl = document.getElementById('authAlert');
+    const btn     = document.getElementById('forgotBtn');
+    const txt     = document.getElementById('forgotBtnText');
+    const spn     = document.getElementById('forgotSpinner');
 
-    const email = document.getElementById('forgotEmail')?.value.trim();
+    const showErr = (msg) => { if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=msg; } };
+    if (!email) return showErr('Please enter your email address.');
 
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return showAuthAlert('error', 'Please enter a valid email address.');
-    }
-
-    setLoading('forgotBtn', 'forgotSpinner', 'forgotBtnText', true, 'Send OTP');
-
-    try {
-      const data = await API.post('/auth/forgot-password', { email });
-
-      storedUserId = data.data?.user_id || null;
-
-      // Switch to OTP step
-      document.getElementById('stepEmail').style.display = 'none';
-      document.getElementById('stepOtp').style.display   = 'block';
-
-      showAuthAlert('success', `OTP sent to ${email}. Please check your inbox.`);
-
-      // Start countdown
-      if (timerInterval) clearInterval(timerInterval);
-      timerInterval = startOTPTimer('otpTimer', 'resendBtn', 900);
-
-    } catch (err) {
-      showAuthAlert('error', err.message || 'Could not send OTP. Please try again.');
-    } finally {
-      setLoading('forgotBtn', 'forgotSpinner', 'forgotBtnText', false, 'Send OTP');
-    }
-  });
-
-  // Resend OTP
-  document.getElementById('resendBtn')?.addEventListener('click', async () => {
-    const email = document.getElementById('forgotEmail')?.value.trim();
-    if (!email) return;
+    if (btn) btn.disabled = true;
+    if (spn) spn.classList.remove('d-none');
+    if (txt) txt.textContent = 'Sending OTP…';
 
     try {
-      const data = await API.post('/auth/forgot-password', { email });
-      storedUserId = data.data?.user_id || storedUserId;
+      const res = await API.post('/auth/forgot-password', { email });
+      sessionStorage.setItem('reset_user_id', res.data.userId);
 
-      showAuthAlert('success', 'New OTP sent. Please check your inbox.');
+      const stepEmail = document.getElementById('stepEmail');
+      const stepOtp   = document.getElementById('stepOtp');
+      if (stepEmail) stepEmail.style.display = 'none';
+      if (stepOtp)   stepOtp.style.display   = '';
 
-      // Reset timer
-      if (timerInterval) clearInterval(timerInterval);
-      const resendBtn = document.getElementById('resendBtn');
-      if (resendBtn) resendBtn.disabled = true;
-      timerInterval = startOTPTimer('otpTimer', 'resendBtn', 900);
+      if (alertEl) { alertEl.className='auth-alert auth-alert-success show'; alertEl.textContent='OTP sent! Check your email inbox.'; }
 
+      buildOTPInputs();
+      startOTPTimer();
     } catch (err) {
-      showAuthAlert('error', err.message || 'Could not resend OTP.');
-    }
-  });
-
-  // Verify OTP button
-  document.getElementById('verifyOtpBtn')?.addEventListener('click', async (e) => {
-    e.preventDefault();
-    hideAuthAlert();
-
-    const otp = getOTPValue('otpInputs');
-
-    if (otp.length !== 6 || !/^\d{6}$/.test(otp)) {
-      return showAuthAlert('error', 'Please enter all 6 digits of your OTP.');
-    }
-
-    if (!storedUserId) {
-      return showAuthAlert('error', 'Session expired. Please start over.');
-    }
-
-    const btn = document.getElementById('verifyOtpBtn');
-    btn.textContent = 'Verifying...';
-    btn.style.pointerEvents = 'none';
-
-    try {
-      const data = await API.post('/auth/verify-otp', { user_id: storedUserId, otp });
-
-      // Store the reset token in sessionStorage (not localStorage — more secure)
-      sessionStorage.setItem('ceh_reset_token', data.data.reset_token);
-
-      showAuthAlert('success', 'OTP verified! Redirecting to set new password...');
-      if (timerInterval) clearInterval(timerInterval);
-      setTimeout(() => window.location.href = '/pages/reset-password.html', 1200);
-
-    } catch (err) {
-      showAuthAlert('error', err.message || 'Invalid OTP. Please try again.');
-      btn.textContent = 'Verify OTP';
-      btn.style.pointerEvents = '';
+      showErr(err.message || 'Could not send OTP. Please try again.');
+      if (btn) btn.disabled = false;
+      if (spn) spn.classList.add('d-none');
+      if (txt) txt.innerHTML = '<i class="bi bi-envelope me-2"></i>Send OTP';
     }
   });
 };
 
-/* ═══════════════════════════════════════════════════════════
-   RESET PASSWORD
-═══════════════════════════════════════════════════════════ */
+const buildOTPInputs = () => {
+  const container = document.getElementById('otpInputs');
+  if (!container) return;
+
+  container.innerHTML = Array(6).fill(0).map((_, i) =>
+    `<input type="text" class="otp-input" maxlength="1" data-idx="${i}"
+            inputmode="numeric" autocomplete="off"/>`
+  ).join('');
+
+  const inputs = container.querySelectorAll('.otp-input');
+  inputs.forEach((inp, idx) => {
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.replace(/\D/g, '');
+      if (inp.value && idx < 5) inputs[idx + 1].focus();
+      inp.classList.toggle('filled', !!inp.value);
+    });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !inp.value && idx > 0) inputs[idx - 1].focus();
+    });
+    inp.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+      pasted.split('').slice(0, 6).forEach((ch, i) => {
+        if (inputs[i]) { inputs[i].value = ch; inputs[i].classList.add('filled'); }
+      });
+      if (inputs[Math.min(pasted.length, 5)]) inputs[Math.min(pasted.length, 5)].focus();
+    });
+  });
+
+  document.getElementById('verifyOtpBtn')?.addEventListener('click', async () => {
+    const otp     = Array.from(inputs).map(i => i.value).join('');
+    const alertEl = document.getElementById('authAlert');
+    if (otp.length !== 6) {
+      if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent='Please enter all 6 digits.'; }
+      return;
+    }
+    const userId = sessionStorage.getItem('reset_user_id');
+    try {
+      await API.post('/auth/verify-otp', { userId, otp });
+      sessionStorage.setItem('reset_verified', '1');
+      window.location.href = '/pages/reset-password.html';
+    } catch (err) {
+      if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=err.message||'Invalid or expired OTP.'; }
+    }
+  });
+
+  if (inputs[0]) inputs[0].focus();
+};
+
+const startOTPTimer = () => {
+  const timerEl = document.getElementById('otpTimer');
+  if (!timerEl) return;
+  let seconds = 900;
+  const iv = setInterval(() => {
+    seconds--;
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    timerEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+    if (seconds <= 0) { clearInterval(iv); timerEl.textContent = 'Expired'; }
+  }, 1000);
+};
+
+/* ── RESET PASSWORD ────────────────────────────────────── */
 const initResetPassword = () => {
   const form = document.getElementById('resetForm');
   if (!form) return;
 
-  // Check that a reset token was carried over from forgot-password page
-  const resetToken = sessionStorage.getItem('ceh_reset_token');
-  if (!resetToken) {
-    document.querySelector('.auth-card').innerHTML = `
-      <div class="auth-card-header">
-        <div style="font-size:3rem;margin-bottom:1rem;">⚠️</div>
-        <h2 style="color:var(--color-error);">Session Expired</h2>
-        <p class="auth-subtitle">Your reset session has expired or is invalid.</p>
-      </div>
-      <a href="/pages/forgot-password.html" class="btn btn-primary w-100 btn-lg mt-3">
-        Start Over
-      </a>
-    `;
-    return;
-  }
+  const barEl   = document.getElementById('strengthBar');
+  const labelEl = document.getElementById('strengthLabel');
+  const pwd     = document.getElementById('newPassword');
 
-  // Password strength meter
-  initPasswordStrength('newPassword', 'strengthBar', 'strengthLabel');
-
-  // Confirm password match
-  const confirmInput = document.getElementById('confirmPassword');
-  const newPassInput = document.getElementById('newPassword');
-  if (confirmInput && newPassInput) {
-    confirmInput.addEventListener('input', () => {
-      if (confirmInput.value && confirmInput.value !== newPassInput.value) {
-        confirmInput.style.borderColor = 'var(--color-error)';
-      } else {
-        confirmInput.style.borderColor = '';
-      }
+  if (pwd && barEl) {
+    pwd.addEventListener('input', () => {
+      const len = pwd.value.length;
+      let cls = '', txt = '';
+      if (len > 0 && len < 6)  { cls = 'weak';   txt = 'Too short'; }
+      else if (len < 10)        { cls = 'medium'; txt = 'Good'; }
+      else if (len >= 10)       { cls = 'strong'; txt = 'Strong'; }
+      barEl.className = `strength-fill ${cls}`;
+      if (labelEl) labelEl.textContent = txt;
     });
   }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    hideAuthAlert();
+    const newPassword     = document.getElementById('newPassword')?.value;
+    const confirmPassword = document.getElementById('confirmPassword')?.value;
+    const userId          = sessionStorage.getItem('reset_user_id');
+    const alertEl         = document.getElementById('authAlert');
 
-    const new_password     = document.getElementById('newPassword')?.value;
-    const confirm_password = document.getElementById('confirmPassword')?.value;
+    const showErr = (msg) => { if (alertEl) { alertEl.className='auth-alert auth-alert-error show'; alertEl.textContent=msg; } };
 
-    if (!new_password || !confirm_password) {
-      return showAuthAlert('error', 'Please fill in both password fields.');
-    }
+    if (!userId)                         return showErr('Session expired. Please start the process again.');
+    if (!newPassword || newPassword.length < 8) return showErr('Password must be at least 8 characters.');
+    if (newPassword !== confirmPassword)  return showErr('Passwords do not match.');
 
-    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/.test(new_password)) {
-      return showAuthAlert('error', 'Password must be at least 8 characters with uppercase, lowercase, number, and special character.');
-    }
-
-    if (new_password !== confirm_password) {
-      return showAuthAlert('error', 'Passwords do not match.');
-    }
-
-    setLoading('resetBtn', 'resetSpinner', 'resetBtnText', true, 'Update Password');
+    const btn = document.getElementById('resetBtn');
+    const txt = document.getElementById('resetBtnText');
+    const spn = document.getElementById('resetSpinner');
+    if (btn) btn.disabled = true;
+    if (spn) spn.classList.remove('d-none');
 
     try {
-      await API.post('/auth/reset-password', {
-        reset_token:      resetToken,
-        new_password,
-        confirm_password,
-      });
-
-      // Clean up the reset token
-      sessionStorage.removeItem('ceh_reset_token');
-
-      showAuthAlert('success', 'Password updated! Redirecting to login...');
+      await API.post('/auth/reset-password', { userId, newPassword });
+      sessionStorage.removeItem('reset_user_id');
+      sessionStorage.removeItem('reset_verified');
+      if (alertEl) { alertEl.className='auth-alert auth-alert-success show'; alertEl.textContent='Password updated! Redirecting to login…'; }
       setTimeout(() => window.location.href = '/pages/login.html', 1500);
-
     } catch (err) {
-      showAuthAlert('error', err.message || 'Could not reset password. Please try again.');
-    } finally {
-      setLoading('resetBtn', 'resetSpinner', 'resetBtnText', false, 'Update Password');
+      showErr(err.message || 'Could not reset password.');
+      if (btn) btn.disabled = false;
+      if (spn) spn.classList.add('d-none');
+      if (txt) txt.innerHTML = '<i class="bi bi-lock me-2"></i>Update Password';
     }
   });
 };
-
-/* ═══════════════════════════════════════════════════════════
-   CHANGE PASSWORD (used inside profile page)
-   Exported to global scope so profile.js can call it
-═══════════════════════════════════════════════════════════ */
-window.submitChangePassword = async (currentPwd, newPwd, confirmPwd) => {
-  return await API.post('/auth/change-password', {
-    current_password: currentPwd,
-    new_password:     newPwd,
-    confirm_password: confirmPwd,
-  });
-};
-
-/* ═══════════════════════════════════════════════════════════
-   AUTO-INIT — detects which page is active and initialises
-   the correct module based on the form present in the DOM
-═══════════════════════════════════════════════════════════ */
-document.addEventListener('DOMContentLoaded', () => {
-  if (document.getElementById('registerForm'))   initRegister();
-  if (document.getElementById('loginForm'))      initLogin();
-  if (document.getElementById('forgotForm'))     initForgotPassword();
-  if (document.getElementById('resetForm'))      initResetPassword();
-});

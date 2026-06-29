@@ -1,97 +1,39 @@
 const bcrypt      = require('bcryptjs');
 const userModel   = require('../models/userModel');
-const { signToken }              = require('../config/jwt');
-const { sendEmail }              = require('../config/nodemailer');
+const { signToken } = require('../config/jwt');
+const { sendEmail } = require('../config/nodemailer');
 const { forgotPasswordTemplate } = require('../utils/emailTemplates');
-const {
-  generateOTP,
-  generateOTPExpiry,
-  sanitizeString,
-  successResponse,
-  createError,
-} = require('../utils/helpers');
-const {
-  isValidEmail,
-  isValidPassword,
-  isValidPhone,
-  validateRequiredFields,
-} = require('../utils/validators');
+const { successResponse }        = require('../utils/helpers');
+const { isValidEmail, isValidPassword } = require('../utils/validators');
 
-/* ─────────────────────────────────────────────────────────
-   POST /api/auth/register
-   Public — creates a new student account
-───────────────────────────────────────────────────────── */
 const register = async (req, res, next) => {
   try {
-    const { name, email, student_id, college, password, confirm_password, phone } = req.body;
+    const { name, email, password, student_id, college, phone } = req.body;
 
-    // ── Required field validation ──
-    const missing = validateRequiredFields(req.body, ['name', 'email', 'student_id', 'college', 'password', 'confirm_password']);
-    if (missing) {
-      return res.status(400).json({ success: false, message: missing });
+    if (!name || !email || !password || !student_id || !college) {
+      return res.status(400).json({ success: false, message: 'All required fields must be filled.' });
     }
-
-    // ── Format validation ──
     if (!isValidEmail(email)) {
-      return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+      return res.status(400).json({ success: false, message: 'Invalid email address.' });
     }
-
     if (!isValidPassword(password)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.',
-      });
+      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
     }
 
-    if (password !== confirm_password) {
-      return res.status(400).json({ success: false, message: 'Passwords do not match.' });
-    }
-
-    if (phone && !isValidPhone(phone)) {
-      return res.status(400).json({ success: false, message: 'Please enter a valid 10-digit mobile number.' });
-    }
-
-    // ── Uniqueness checks ──
-    const emailTaken = await userModel.emailExists(email);
-    if (emailTaken) {
+    const existing = await userModel.findByEmail(email);
+    if (existing) {
       return res.status(409).json({ success: false, message: 'An account with this email already exists.' });
     }
 
-    const studentIdTaken = await userModel.studentIdExists(student_id);
-    if (studentIdTaken) {
-      return res.status(409).json({ success: false, message: 'This Student ID is already registered.' });
-    }
+    const userId = await userModel.createUser({ name: name.trim(), email: email.toLowerCase().trim(), password, student_id: student_id.trim(), college: college.trim(), phone: phone || null });
 
-    // ── Hash password ──
-    const password_hash = await bcrypt.hash(password, 10);
-
-    // ── Create user ──
-    const userId = await userModel.createUser({
-      name:          sanitizeString(name),
-      email:         email.toLowerCase().trim(),
-      student_id:    sanitizeString(student_id),
-      college:       sanitizeString(college),
-      password_hash,
-      phone:         phone ? phone.trim() : null,
-    });
-
-    // ── Fetch the new user (without password_hash) ──
-    const user = await userModel.findById(userId);
-
-    // ── Sign JWT ──
-    const token = signToken({ id: user.id, email: user.email });
+    const user  = await userModel.findById(userId);
+    const token = signToken({ id: userId });
 
     return res.status(201).json(
-      successResponse('Account created successfully. Welcome to Campus Exchange Hub!', {
+      successResponse('Account created successfully!', {
         token,
-        user: {
-          id:         user.id,
-          name:       user.name,
-          email:      user.email,
-          student_id: user.student_id,
-          college:    user.college,
-          avatar_url: user.avatar_url,
-        },
+        user: { id: user.id, name: user.name, email: user.email, college: user.college, avatar_url: user.avatar_url },
       })
     );
   } catch (error) {
@@ -99,55 +41,30 @@ const register = async (req, res, next) => {
   }
 };
 
-/* ─────────────────────────────────────────────────────────
-   POST /api/auth/login
-   Public — authenticates a student and returns a JWT
-───────────────────────────────────────────────────────── */
 const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    // ── Required fields ──
-    const missing = validateRequiredFields(req.body, ['email', 'password']);
-    if (missing) {
-      return res.status(400).json({ success: false, message: missing });
+    if (!email || !password) {
+      return res.status(400).json({ success: false, message: 'Email and password are required.' });
     }
 
-    if (!isValidEmail(email)) {
-      return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
-    }
-
-    // ── Find user ──
-    const user = await userModel.findByEmail(email);
-
-    // Use the same error message for both "user not found" and "wrong password"
-    // to avoid leaking account existence information
-    const invalidCredentialsMsg = 'Invalid email or password.';
-
+    const user = await userModel.findByEmail(email.toLowerCase().trim());
     if (!user) {
-      return res.status(401).json({ success: false, message: invalidCredentialsMsg });
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
 
-    // ── Compare password ──
-    const passwordMatch = await bcrypt.compare(password, user.password_hash);
-    if (!passwordMatch) {
-      return res.status(401).json({ success: false, message: invalidCredentialsMsg });
+    const valid = await bcrypt.compare(password, user.password_hash);
+    if (!valid) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
 
-    // ── Sign JWT ──
-    const token = signToken({ id: user.id, email: user.email });
+    const token = signToken({ id: user.id });
 
     return res.status(200).json(
-      successResponse('Logged in successfully.', {
+      successResponse('Logged in successfully!', {
         token,
-        user: {
-          id:         user.id,
-          name:       user.name,
-          email:      user.email,
-          student_id: user.student_id,
-          college:    user.college,
-          avatar_url: user.avatar_url,
-        },
+        user: { id: user.id, name: user.name, email: user.email, college: user.college, avatar_url: user.avatar_url },
       })
     );
   } catch (error) {
@@ -155,46 +72,34 @@ const login = async (req, res, next) => {
   }
 };
 
-/* ─────────────────────────────────────────────────────────
-   POST /api/auth/forgot-password
-   Public — generates OTP and emails it to the user
-───────────────────────────────────────────────────────── */
 const forgotPassword = async (req, res, next) => {
   try {
     const { email } = req.body;
+    if (!email) return res.status(400).json({ success: false, message: 'Email is required.' });
 
-    if (!email || !isValidEmail(email)) {
-      return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
-    }
+    const user = await userModel.findByEmail(email.toLowerCase().trim());
 
-    // Always return success even if the email doesn't exist —
-    // prevents user enumeration attacks
-    const user = await userModel.findByEmail(email);
+    // Always return success (don't reveal if email exists)
     if (!user) {
-      return res.status(200).json(
-        successResponse('If this email is registered, you will receive an OTP shortly.')
-      );
+      return res.status(200).json(successResponse('If that email exists, you will receive an OTP.', {}));
     }
 
-    // ── Generate OTP ──
-    const otp       = generateOTP();
-    const expiresAt = generateOTPExpiry(); // 15 minutes from now
+    const otp = await userModel.createPasswordReset(user.id);
 
-    await userModel.createPasswordReset(user.id, otp, expiresAt);
+    try {
+      await sendEmail({
+        to:      user.email,
+        subject: 'Your Campus Exchange Hub Password Reset OTP',
+        html:    forgotPasswordTemplate({ name: user.name, otp }),
+      });
+    } catch (emailErr) {
+      console.error('OTP email failed:', emailErr.message);
+    }
 
-    // ── Send email ──
-    const html = forgotPasswordTemplate({ name: user.name, otp, expiryMinutes: 15 });
-    await sendEmail({
-      to:      user.email,
-      subject: 'Your Campus Exchange Hub Password Reset OTP',
-      html,
-    });
-
-    // Store the user_id temporarily in the response so the frontend
-    // can pass it to the verify-otp step (not sensitive — OTP still required)
     return res.status(200).json(
       successResponse('OTP sent to your email address.', {
-        user_id: user.id,
+        userId: user.id,
+        ...(process.env.NODE_ENV === 'development' && { otp }),
       })
     );
   } catch (error) {
@@ -202,173 +107,79 @@ const forgotPassword = async (req, res, next) => {
   }
 };
 
-/* ─────────────────────────────────────────────────────────
-   POST /api/auth/verify-otp
-   Public — verifies the OTP before allowing password reset
-───────────────────────────────────────────────────────── */
 const verifyOTP = async (req, res, next) => {
   try {
-    const { user_id, otp } = req.body;
+    const { userId, otp } = req.body;
+    if (!userId || !otp) return res.status(400).json({ success: false, message: 'User ID and OTP are required.' });
 
-    const missing = validateRequiredFields(req.body, ['user_id', 'otp']);
-    if (missing) {
-      return res.status(400).json({ success: false, message: missing });
+    const record = await userModel.findValidOTP(parseInt(userId), otp);
+    if (!record) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired OTP.' });
     }
 
-    if (!/^\d{6}$/.test(otp)) {
-      return res.status(400).json({ success: false, message: 'OTP must be a 6-digit number.' });
-    }
-
-    const otpRecord = await userModel.findValidOTP(user_id, otp);
-    if (!otpRecord) {
-      return res.status(400).json({ success: false, message: 'Invalid or expired OTP. Please request a new one.' });
-    }
-
-    // OTP is valid — return a short-lived reset token
-    // We sign a JWT with a specific purpose claim so it can't be used as a regular auth token
-    const resetToken = signToken({ id: user_id, purpose: 'password_reset', otp_id: otpRecord.id });
+    await userModel.markOTPUsed(record.id);
 
     return res.status(200).json(
-      successResponse('OTP verified successfully.', { reset_token: resetToken })
+      successResponse('OTP verified.', { userId, verified: true })
     );
   } catch (error) {
     next(error);
   }
 };
 
-/* ─────────────────────────────────────────────────────────
-   POST /api/auth/reset-password
-   Public — resets the password using a valid reset token
-───────────────────────────────────────────────────────── */
 const resetPassword = async (req, res, next) => {
   try {
-    const { reset_token, new_password, confirm_password } = req.body;
-
-    const missing = validateRequiredFields(req.body, ['reset_token', 'new_password', 'confirm_password']);
-    if (missing) {
-      return res.status(400).json({ success: false, message: missing });
+    const { userId, newPassword } = req.body;
+    if (!userId || !newPassword) {
+      return res.status(400).json({ success: false, message: 'User ID and new password are required.' });
+    }
+    if (!isValidPassword(newPassword)) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
     }
 
-    // ── Verify the reset token ──
-    let decoded;
-    try {
-      const { verifyToken } = require('../config/jwt');
-      decoded = verifyToken(reset_token);
-    } catch {
-      return res.status(400).json({ success: false, message: 'Reset session expired. Please request a new OTP.' });
-    }
+    await userModel.updatePassword(parseInt(userId), newPassword);
 
-    if (decoded.purpose !== 'password_reset') {
-      return res.status(400).json({ success: false, message: 'Invalid reset token.' });
-    }
-
-    // ── Validate new password ──
-    if (!isValidPassword(new_password)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.',
-      });
-    }
-
-    if (new_password !== confirm_password) {
-      return res.status(400).json({ success: false, message: 'Passwords do not match.' });
-    }
-
-    // ── Confirm OTP record still valid and mark it used ──
-    const otpRecord = await userModel.findValidOTP(decoded.id, null);
-
-    // Mark the specific OTP used via its id from the token
-    await userModel.markOTPUsed(decoded.otp_id);
-
-    // ── Hash and update password ──
-    const newHash = await bcrypt.hash(new_password, 10);
-    await userModel.updatePassword(decoded.id, newHash);
-
-    return res.status(200).json(
-      successResponse('Password updated successfully. You can now log in with your new password.')
-    );
+    return res.status(200).json(successResponse('Password updated successfully.', {}));
   } catch (error) {
     next(error);
   }
 };
 
-/* ─────────────────────────────────────────────────────────
-   GET /api/auth/me
-   Protected — returns the currently authenticated user's data
-───────────────────────────────────────────────────────── */
 const getMe = async (req, res, next) => {
   try {
-    const user  = await userModel.findById(req.user.id);
-    const stats = await userModel.getUserStats(req.user.id);
-
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found.' });
-    }
-
-    return res.status(200).json(
-      successResponse('User data retrieved.', { user, stats })
-    );
+    const user = await userModel.findById(req.user.id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+    return res.status(200).json(successResponse('User fetched.', { user }));
   } catch (error) {
     next(error);
   }
 };
 
-/* ─────────────────────────────────────────────────────────
-   POST /api/auth/change-password
-   Protected — changes password for logged-in user
-───────────────────────────────────────────────────────── */
 const changePassword = async (req, res, next) => {
   try {
-    const { current_password, new_password, confirm_password } = req.body;
-
-    const missing = validateRequiredFields(req.body, ['current_password', 'new_password', 'confirm_password']);
-    if (missing) {
-      return res.status(400).json({ success: false, message: missing });
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ success: false, message: 'Both passwords are required.' });
+    }
+    if (!isValidPassword(newPassword)) {
+      return res.status(400).json({ success: false, message: 'New password must be at least 8 characters.' });
     }
 
-    if (!isValidPassword(new_password)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.',
-      });
-    }
-
-    if (new_password !== confirm_password) {
-      return res.status(400).json({ success: false, message: 'Passwords do not match.' });
-    }
-
-    if (current_password === new_password) {
-      return res.status(400).json({ success: false, message: 'New password must be different from your current password.' });
-    }
-
-    // ── Fetch full user record to access password_hash ──
-    const fullUser = await userModel.findByEmail(req.user.email);
-    if (!fullUser) {
-      return res.status(404).json({ success: false, message: 'User not found.' });
-    }
-
-    const isMatch = await bcrypt.compare(current_password, fullUser.password_hash);
-    if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
-    }
-
-    const newHash = await bcrypt.hash(new_password, 10);
-    await userModel.updatePassword(req.user.id, newHash);
-
-    return res.status(200).json(
-      successResponse('Password changed successfully.')
+    const { pool } = require('../config/db');
+    const [rows]   = await pool.query(
+      `SELECT password_hash FROM users WHERE id=? LIMIT 1`,
+      [req.user.id]
     );
+    if (rows.length === 0) return res.status(404).json({ success: false, message: 'User not found.' });
+
+    const valid = await bcrypt.compare(currentPassword, rows[0].password_hash);
+    if (!valid) return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
+
+    await userModel.updatePassword(req.user.id, newPassword);
+    return res.status(200).json(successResponse('Password changed successfully.', {}));
   } catch (error) {
     next(error);
   }
 };
 
-module.exports = {
-  register,
-  login,
-  forgotPassword,
-  verifyOTP,
-  resetPassword,
-  getMe,
-  changePassword,
-};
+module.exports = { register, login, forgotPassword, verifyOTP, resetPassword, getMe, changePassword };
